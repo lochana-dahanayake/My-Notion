@@ -2516,14 +2516,7 @@ app.use('/api/auth', authRouter);
 // Data persistence routes: always scoped to the signed-in user
 app.use('/api/data', requireAuth, dataRoutes);
 
-connectDB().then(async (connected) => {
-  if (!connected) return;
-  try {
-    await initAuthSecret();
-  } catch (error) {
-    console.error('❌ Could not load the session signing key:', error);
-  }
-});
+connectDB(initAuthSecret);
 app.listen(PORT, () => {
   console.log(`\nBackend server running on http://localhost:${PORT}`);
   console.log('Make sure frontend is running on http://localhost:5173');

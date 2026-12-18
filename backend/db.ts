@@ -1,23 +1,9 @@
 import mongoose from 'mongoose';
 import { User, Workspace } from './models.js';
 
-const connectDB = async () => {
-  const uri = process.env.MONGODB_URI;
+const RETRY_MS = 30_000;
 
-  if (!uri) {
-    console.warn('⚠️  MONGODB_URI is not set. Data and sign-in endpoints will return 503 until it is.');
-    return false;
-  }
-
-  try {
-    await mongoose.connect(uri, { serverSelectionTimeoutMS: 5000 });
-    console.log('✅ MongoDB connected');
-  } catch (error) {
-    console.warn('⚠️  MongoDB connection failed. Data and sign-in endpoints will return 503.');
-    console.warn(error);
-    return false;
-  }
-
+async function syncIndexes() {
   try {
     // Older schema versions declared `unique: true` on ids embedded in a
     // workspace (modules.id, tasks.id, events.id...). MongoDB built those as
@@ -30,8 +16,39 @@ const connectDB = async () => {
   } catch (error) {
     console.warn('⚠️  Index sync failed:', error);
   }
+}
 
-  return true;
+/**
+ * Connects to MongoDB, retrying every 30 s until it works (e.g. while a paused
+ * Atlas cluster resumes), then runs `onConnected` once.
+ */
+const connectDB = (onConnected?: () => Promise<void> | void) => {
+  const uri = process.env.MONGODB_URI;
+  if (!uri) {
+    console.warn('⚠️  MONGODB_URI is not set. Data and sign-in endpoints will return 503 until it is.');
+    return;
+  }
+
+  const attempt = async () => {
+    try {
+      await mongoose.connect(uri, { serverSelectionTimeoutMS: 10_000 });
+    } catch (error: any) {
+      console.warn(`⚠️  MongoDB connection failed (${error?.message ?? error}). Retrying in ${RETRY_MS / 1000}s.`);
+      await mongoose.disconnect().catch(() => undefined);
+      setTimeout(attempt, RETRY_MS);
+      return;
+    }
+
+    console.log('✅ MongoDB connected');
+    await syncIndexes();
+    try {
+      await onConnected?.();
+    } catch (error) {
+      console.error('❌ Startup step after connecting failed:', error);
+    }
+  };
+
+  void attempt();
 };
 
 export default connectDB;
