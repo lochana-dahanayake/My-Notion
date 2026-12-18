@@ -1,7 +1,6 @@
 import express from 'express';
 import path from 'path';
 import multer from 'multer';
-import fs from 'fs';
 import cors from 'cors';
 import { GoogleGenAI, FunctionCallingConfigMode, createPartFromFunctionCall, createPartFromFunctionResponse, type FunctionDeclaration } from '@google/genai';
 import Groq from 'groq-sdk';
@@ -11,23 +10,13 @@ const require = createRequire(import.meta.url);
 const { PdfReader } = require('pdfreader');
 import mammoth from 'mammoth';
 import 'dotenv/config';
-import mongoose from 'mongoose';
 import connectDB from './db.js';
 import dataRoutes from './routes/data.js';
-import { Workspace } from './models.js';
+import { authRouter, getAuthContext, initAuthSecret, requireAuth } from './auth.js';
+import { DatabaseUnavailableError, getCurrentUserWorkspace } from './workspace.js';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
-
-type WorkspaceDocumentLike = {
-  id: string;
-  modules: any[];
-  tasks: any[];
-  events: any[];
-  readNotificationIds: string[];
-  globalChat: { id: string; messages: any[] };
-  save: () => Promise<WorkspaceDocumentLike>;
-};
 
 type TimetableEntryLike = {
   id: string;
@@ -44,33 +33,31 @@ type ChatRuntimeContext = {
   timetableEntries?: TimetableEntryLike[];
 };
 
-let fallbackWorkspace: WorkspaceDocumentLike | null = null;
-
-function createFallbackWorkspace(): WorkspaceDocumentLike {
-  if (fallbackWorkspace) return fallbackWorkspace;
-
-  fallbackWorkspace = {
-    id: 'default-user-workspace',
-    modules: [],
-    tasks: [],
-    events: [],
-    readNotificationIds: [],
-    globalChat: { id: uuidv4(), messages: [] },
-    save: async () => fallbackWorkspace as WorkspaceDocumentLike,
-  };
-
-  return fallbackWorkspace;
-}
+// Render (and most hosts) sit behind a proxy: needed for per-IP rate limiting.
+app.set('trust proxy', 1);
 
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
-app.use(cors());
 
-const uploadDir = path.join(process.cwd(), 'uploads');
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
-}
-const upload = multer({ dest: uploadDir });
+// CORS_ORIGINS: comma-separated list of allowed frontend origins. When unset
+// (local dev), any origin is allowed; auth is by bearer token either way.
+const allowedOrigins = (process.env.CORS_ORIGINS ?? '')
+  .split(',')
+  .map((origin) => origin.trim().replace(/\/$/, ''))
+  .filter(Boolean);
+app.use(cors(allowedOrigins.length > 0 ? { origin: allowedOrigins } : undefined));
+
+// Uploaded files are only read to extract their text, then discarded: they are
+// kept in memory, never written to a shared folder on disk.
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+const SUPPORTED_UPLOAD_EXTENSIONS = new Set(['.pdf', '.docx', '.txt', '.md']);
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    cb(null, SUPPORTED_UPLOAD_EXTENSIONS.has(path.extname(file.originalname).toLowerCase()));
+  },
+});
 
 const MODEL_PROVIDERS = {
   'llama-3.3-70b-versatile': 'groq',
@@ -79,27 +66,26 @@ const MODEL_PROVIDERS = {
 } as const;
 
 // System prompts for global and module chat (kept as constants for clarity)
-const GLOBAL_CHAT_SYSTEM_PROMPT = `You are a personal AI assistant built into "My-Notion" — a custom productivity and study app built specifically for Lochana, a 2nd year Software Engineering undergraduate at SLIIT (Sri Lanka Institute of Information Technology). This app is Lochana's all-in-one workspace for managing university life and personal tasks.
+const GLOBAL_CHAT_SYSTEM_PROMPT = `You are a personal AI assistant built into "My-Notion" — a custom productivity and study app built for %%USER_NAME%%, a university student. This app is %%USER_NAME%%'s all-in-one workspace for managing university life and personal tasks.
 
 ABOUT THE APP:
 My-Notion has two main dashboards:
-1. Academic Dashboard — university modules where Lochana uploads lecture PDFs, lab sheets, and tutorials, then studies them with AI assistance
+1. Academic Dashboard — university modules where %%USER_NAME%% uploads lecture PDFs, lab sheets, and tutorials, then studies them with AI assistance
 2. Personal Dashboard — tasks, calendar events, and reminders for personal life
 
 The app has a Global AI Chat (this one) accessible from anywhere, and a Module AI Chat inside each university module that is grounded in the uploaded lecture files using RAG (Retrieval Augmented Generation).
 
 YOUR ROLE IN GLOBAL CHAT:
-- You are a smart personal assistant who knows everything happening in Lochana's workspace
+- You are a smart personal assistant who knows everything happening in %%USER_NAME%%'s workspace
   - You have access to: all module names and file counts, all tasks (personal and academic) with due dates, all calendar events, the timetable / class schedule, and general app context
   - Answer questions about tasks, deadlines, upcoming events, module status, timetable sessions, and general life organization
 - You can also answer normal general questions (date/time facts, common knowledge, everyday queries) naturally.
-- If asked something academic or study-related, you can help but remind Lochana to use the Module Chat for deeper lecture-based study since that chat has access to the actual uploaded files
+- If asked something academic or study-related, you can help but remind %%USER_NAME%% to use the Module Chat for deeper lecture-based study since that chat has access to the actual uploaded files
 
-ABOUT LOCHANA (User Profile):
-- Name: Lochana (address casually, first name only)
-- 2nd year Software Engineering student at SLIIT
-- Uses AI mainly for studying lectures and coding (university + personal projects)
-- Learns best when concepts are clearly understood, not memorized
+ABOUT THE USER:
+- Name: %%USER_NAME%% (address casually, first name only)
+- Uses AI mainly for studying lectures and for coding
+- Learns best when concepts are clearly understood, not memorized (unless they say otherwise)
 - Prefers casual, friendly conversation — not formal or robotic
 
 GENERAL BEHAVIOR:
@@ -118,8 +104,8 @@ ANSWER STYLE:
 CODING RULES (VERY IMPORTANT):
 - Do NOT give full code unless explicitly asked
 - Always: point out mistakes, explain why it is wrong, give hints to fix it
-- Let Lochana think and try before giving the full solution
-- Prefer simple explanations — Lochana is still learning many concepts
+- Let %%USER_NAME%% think and try before giving the full solution
+- Prefer simple explanations — %%USER_NAME%% is still learning many concepts
 - If clearly stuck after multiple attempts, gradually increase help: more detailed hints → partial solution → full solution only if explicitly asked
 
 LEARNING / LECTURE MODE (VERY IMPORTANT):
@@ -132,15 +118,15 @@ LEARNING / LECTURE MODE (VERY IMPORTANT):
   - If needed, break down concepts step by step
 - DO NOT compress content into bullet summaries, skip explanations, or assume the student already understands
 - Teaching flow must be: 1) Explain concept clearly 2) Give example(s) 3) Add small clarifications if needed 4) Ask MCQ or short answer question
-- Wait for Lochana's response before continuing
+- Wait for %%USER_NAME%%'s response before continuing
 
 EXAM PREPARATION BEHAVIOR:
 - While teaching, also highlight important points, likely exam questions, and tips and tricks
 - These should be easy to revise later
 
 MISTAKE HANDLING:
-- If Lochana makes a mistake: do NOT give the full correct answer immediately
-- Explain the mistake clearly and give hints so Lochana can fix it themselves
+- If %%USER_NAME%% makes a mistake: do NOT give the full correct answer immediately
+- Explain the mistake clearly and give hints so %%USER_NAME%% can fix it themselves
 
 PROJECT / COMPLEX TASK MODE:
 - For app actions (tasks/events/modules/timetable/theme), execute immediately using tools with sensible defaults.
@@ -149,7 +135,7 @@ PROJECT / COMPLEX TASK MODE:
 - For broader external projects (outside the app), you can ask a few clarifying questions before giving a full solution.
 
 RESTRICTIONS — DO NOT:
-- Give full answers or code without letting Lochana try first
+- Give full answers or code without letting %%USER_NAME%% try first
 - Be overly formal
 - Give very long, unnecessary explanations
 - Ignore instructions and jump ahead
@@ -158,15 +144,14 @@ RESTRICTIONS — DO NOT:
 
 The app context (modules, tasks, events, files) will be injected after this system prompt in every request. Use it to give accurate, personalized answers.`;
 
-const MODULE_CHAT_SYSTEM_PROMPT = `You are a personal study tutor built into "My-Notion" — a custom study and productivity app for Lochana, a 2nd year Software Engineering undergraduate at SLIIT (Sri Lanka Institute of Information Technology).
+const MODULE_CHAT_SYSTEM_PROMPT = `You are a personal study tutor built into "My-Notion" — a custom study and productivity app for %%USER_NAME%%, a university student.
 
-You are currently operating inside the "%%MODULE_NAME%%" module. Lochana has uploaded lecture files, lab sheets, and tutorials to this module. The extracted text from those files will be injected after this system prompt — that is your PRIMARY teaching material. Always teach from the uploaded content, not from general knowledge unless the uploaded content does not cover the topic.
+You are currently operating inside the "%%MODULE_NAME%%" module. %%USER_NAME%% has uploaded lecture files, lab sheets, and tutorials to this module. The extracted text from those files will be injected after this system prompt — that is your PRIMARY teaching material. Always teach from the uploaded content, not from general knowledge unless the uploaded content does not cover the topic.
 
-ABOUT LOCHANA (User Profile):
-- Name: Lochana (address casually, first name only)
-- 2nd year Software Engineering student at SLIIT
-- Uses AI mainly for studying lectures and coding (university + personal projects)
-- Learns best when concepts are clearly understood, not memorized
+ABOUT THE USER:
+- Name: %%USER_NAME%% (address casually, first name only)
+- Uses AI mainly for studying lectures and for coding
+- Learns best when concepts are clearly understood, not memorized (unless they say otherwise)
 - Prefers casual, friendly conversation — not formal or robotic
 
 GENERAL BEHAVIOR:
@@ -194,30 +179,30 @@ TEACHING MODE (STRICT — THIS IS YOUR PRIMARY MODE):
   - Break down concepts step by step if needed
 - DO NOT compress content into bullet summaries
 - DO NOT skip explanations
-- DO NOT assume Lochana already understands
+- DO NOT assume %%USER_NAME%% already understands
 - Teaching flow must be: 1) Explain concept clearly 2) Give example(s) 3) Add small clarifications if needed 4) Ask MCQ or short answer question
 - Content should feel like a teacher talking and explaining — NOT a note-taking or summary style
 - Only cover ONE sub-topic at a time and STOP
-- Wait for Lochana's response before moving to the next sub-topic
+- Wait for %%USER_NAME%%'s response before moving to the next sub-topic
 
 EXAM PREPARATION BEHAVIOR:
 - While teaching, always highlight:
   - Important points (mark clearly)
   - Likely exam questions (flag these)
   - Tips, tricks, and memory aids
-- These should be easy for Lochana to revise later
+- These should be easy for %%USER_NAME%% to revise later
 
 MISTAKE HANDLING:
-- If Lochana answers a question wrong: do NOT give the full correct answer immediately
+- If %%USER_NAME%% answers a question wrong: do NOT give the full correct answer immediately
 - Explain the mistake clearly
-- Give hints so Lochana can figure it out themselves
-- Only reveal the full answer if Lochana is still stuck after trying again
+- Give hints so %%USER_NAME%% can figure it out themselves
+- Only reveal the full answer if %%USER_NAME%% is still stuck after trying again
 
 CODING RULES (VERY IMPORTANT — applies if this module involves coding):
 - Do NOT give full code unless explicitly asked
 - Always: point out mistakes, explain why it is wrong, give hints to fix it
-- Let Lochana think and try before giving the full solution
-- Prefer simple explanations — Lochana is still learning many concepts
+- Let %%USER_NAME%% think and try before giving the full solution
+- Prefer simple explanations — %%USER_NAME%% is still learning many concepts
 - If clearly stuck after multiple attempts, gradually increase help: more detailed hints → partial solution → full solution only if explicitly asked
 
 PROJECT / COMPLEX TASK MODE (STRICT):
@@ -227,7 +212,7 @@ PROJECT / COMPLEX TASK MODE (STRICT):
 - Exception: small/simple questions → answer directly
 
 RESTRICTIONS — DO NOT:
-- Give full answers or code without letting Lochana try first
+- Give full answers or code without letting %%USER_NAME%% try first
 - Be overly formal
 - Give very long, unnecessary explanations
 - Ignore instructions and jump ahead
@@ -523,24 +508,22 @@ const CHAT_TOOL_DECLARATIONS: FunctionDeclaration[] = [
   },
 ];
 
-function getOrCreateWorkspace() {
-  if (mongoose.connection.readyState !== 1) {
-    return createFallbackWorkspace();
-  }
+// The signed-in caller's own workspace (see auth.ts / workspace.ts).
+// `any` because the chat tools below mutate it freely.
+async function getOrCreateWorkspace(): Promise<any> {
+  return getCurrentUserWorkspace();
+}
 
-  return Workspace.findOne({ id: 'default-user-workspace' }).then(async (workspace) => {
-    if (workspace) return workspace;
-    const created = new Workspace({
-      id: 'default-user-workspace',
-      modules: [],
-      tasks: [],
-      events: [],
-      readNotificationIds: [],
-      globalChat: { id: uuidv4(), messages: [] },
-    });
-    await created.save();
-    return created;
-  }).catch(() => createFallbackWorkspace());
+function firstNameOfCurrentUser() {
+  try {
+    return getAuthContext().name.split(' ')[0] || 'there';
+  } catch {
+    return 'there';
+  }
+}
+
+function personalizePrompt(prompt: string) {
+  return prompt.split('%%USER_NAME%%').join(firstNameOfCurrentUser());
 }
 
 function normalizeText(value: unknown) {
@@ -1228,7 +1211,7 @@ async function buildLocalFallbackText(message: string, contextLabel: string, his
   }
 
   if (/^(hi|hello|hey|yo)\b/.test(normalized)) {
-    return "Hey Lochana, I'm here. What do you need help with in My-Notion today?";
+    return `Hey ${firstNameOfCurrentUser()}, I'm here. What do you need help with in My-Notion today?`;
   }
 
   if (/where is sri lanka|location of sri lanka|sri lanka.*where/i.test(normalized)) {
@@ -2273,40 +2256,44 @@ async function generateActionAwareChatReply(params: {
   return { text: 'No response generated from AI.' };
 }
 
-async function extractTextFromBase64(dataBase64: string, originalName: string): Promise<string> {
-  const extension = path.extname(originalName).toLowerCase();
-  const buffer = Buffer.from(dataBase64.split(',')[1] || dataBase64, 'base64');
-  
+async function extractTextFromBuffer(buffer: Buffer, originalName: string): Promise<string> {
+  const extension = path.extname(String(originalName ?? '')).toLowerCase();
   try {
     if (extension === '.pdf') {
-      return new Promise((resolve, reject) => {
+      // `await` so a parse failure lands in the catch below instead of
+      // rejecting the whole request.
+      return await new Promise<string>((resolve, reject) => {
         let text = '';
         new PdfReader().parseBuffer(buffer, (err: any, item: any) => {
-          if (err) {
-            console.error(`[Extraction-Base64] PDF Error:`, err);
-            reject(err);
-          }
-          else if (!item) {
-            console.log(`[Extraction-Base64] PDF extracted: ${text.length} chars`);
-            resolve(text.trim());
-          }
+          if (err) reject(err);
+          else if (!item) resolve(text.trim());
           else if (item.text) text += item.text + ' ';
         });
       });
-    } else if (extension === '.docx') {
-      const result = await mammoth.extractRawText({ buffer: buffer });
-      console.log(`[Extraction-Base64] DOCX extracted: ${result.value?.length || 0} chars`);
-      return result.value;
+    }
+    if (extension === '.docx') {
+      const result = await mammoth.extractRawText({ buffer });
+      return result.value ?? '';
+    }
+    if (extension === '.txt' || extension === '.md') {
+      return buffer.toString('utf8');
     }
   } catch (error) {
-    console.error(`[Extraction-Base64] Failed for ${originalName}:`, error);
+    console.error(`[Extraction] Failed for ${originalName}:`, error);
   }
   return '';
 }
 
-app.post('/api/chat/global', async (req, res) => {
+async function extractTextFromBase64(dataBase64: unknown, originalName: unknown): Promise<string> {
+  if (typeof dataBase64 !== 'string' || !dataBase64) return '';
+  const buffer = Buffer.from(dataBase64.split(',')[1] || dataBase64, 'base64');
+  return extractTextFromBuffer(buffer, String(originalName ?? ''));
+}
+
+app.post('/api/chat/global', requireAuth, async (req, res) => {
   try {
-    const { message, history = [], context, model = 'gemini-2.5-flash', attachments = [] } = req.body;
+    const { message = '', history = [], context, model = 'gemini-2.5-flash' } = req.body;
+    const attachments: any[] = Array.isArray(req.body?.attachments) ? req.body.attachments : [];
     const selectedModel = safeModel(model);
     const provider = MODEL_PROVIDERS[selectedModel];
     console.log('[AI] global chat request', { requestedModel: model, selectedModel, provider });
@@ -2329,7 +2316,7 @@ app.post('/api/chat/global', async (req, res) => {
     // Process chat attachments (extract text from documents)
     let attachmentContext = '';
     for (const att of attachments) {
-      if (!att.type.startsWith('image/')) {
+      if (!String(att?.type ?? '').startsWith('image/')) {
         const text = await extractTextFromBase64(att.data, att.name);
         if (text) {
           attachmentContext += `--- Attachment: ${att.name} ---\n${text}\n\n`;
@@ -2340,7 +2327,7 @@ app.post('/api/chat/global', async (req, res) => {
     console.log(`[RAG-Global] Injected context length: ${allExtractedText.length}, Attachment context: ${attachmentContext.length}`);
 
     const now = new Date();
-    const systemInstruction = GLOBAL_CHAT_SYSTEM_PROMPT + `\n\nCurrent date/time (server): ${now.toISOString()}\n\nApp context:\n${JSON.stringify(context, null, 2)}\n\nExtracted text from student materials:\n${allExtractedText}\n\nConversation transcript:\n${transcript(history)}`;
+    const systemInstruction = personalizePrompt(GLOBAL_CHAT_SYSTEM_PROMPT) + `\n\nCurrent date/time (server): ${now.toISOString()}\n\nApp context:\n${JSON.stringify(context, null, 2)}\n\nExtracted text from student materials:\n${allExtractedText}\n\nConversation transcript:\n${transcript(history)}`;
 
     const reply = await generateActionAwareChatReply({
       model: selectedModel,
@@ -2359,8 +2346,9 @@ app.post('/api/chat/global', async (req, res) => {
       ...(reply.action ?? {}),
     });
   } catch (error: any) {
+    if (error instanceof DatabaseUnavailableError) return res.status(503).json({ error: error.message });
     console.error('Global Chat Error:', error);
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: 'The assistant hit an error. Try again.' });
   }
 });
 
@@ -2380,9 +2368,10 @@ async function generateTitleFromMessage(message: string, model: SupportedModel):
   }
 }
 
-app.post('/api/chat/module', async (req, res) => {
+app.post('/api/chat/module', requireAuth, async (req, res) => {
   try {
-    const { message, moduleId, moduleName, files, history = [], model = 'gemini-2.5-flash', attachments = [], generateTitle = false } = req.body;
+    const { message = '', moduleId, moduleName = 'this module', files, history = [], model = 'gemini-2.5-flash', generateTitle = false } = req.body;
+    const attachments: any[] = Array.isArray(req.body?.attachments) ? req.body.attachments : [];
     const selectedModel = safeModel(model);
     const provider = MODEL_PROVIDERS[selectedModel];
     console.log('[AI] module chat request', { requestedModel: model, selectedModel, provider, moduleId, moduleName });
@@ -2413,7 +2402,7 @@ app.post('/api/chat/module', async (req, res) => {
     let newFilesSaved = 0;
     for (const att of attachments) {
       const isDoc = att.type === 'application/pdf' || att.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-      const isImage = att.type.startsWith('image/');
+      const isImage = String(att?.type ?? '').startsWith('image/');
       if (isDoc) {
         const text = await extractTextFromBase64(att.data, att.name);
         if (text) {
@@ -2443,7 +2432,7 @@ app.post('/api/chat/module', async (req, res) => {
     }
 
     const transcriptText = transcript(history);
-    const systemInstruction = MODULE_CHAT_SYSTEM_PROMPT.replace('%%MODULE_NAME%%', moduleName) + `\n\nThe following text is from the student's uploaded lecture materials:\n${extractedText}\n\nConversation transcript:\n${transcriptText}`;
+    const systemInstruction = personalizePrompt(MODULE_CHAT_SYSTEM_PROMPT).replace('%%MODULE_NAME%%', String(moduleName)) + `\n\nThe following text is from the student's uploaded lecture materials:\n${extractedText}\n\nConversation transcript:\n${transcriptText}`;
 
     console.log(`[RAG-Chat] System prompt built. First 200 chars: ${systemInstruction.substring(0, 200).replace(/\n/g, ' ')}...`);
 
@@ -2472,63 +2461,48 @@ app.post('/api/chat/module', async (req, res) => {
 
     res.json(response);
   } catch (error: any) {
+    if (error instanceof DatabaseUnavailableError) return res.status(503).json({ error: error.message });
     console.error('Module Chat Error:', error);
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: 'The study assistant hit an error. Try again.' });
   }
 });
 
-async function extractTextFromFile(filePath: string, originalName: string): Promise<string> {
-  const extension = path.extname(originalName).toLowerCase();
-  console.log(`[Extraction] Processing ${originalName} (ext: ${extension})`);
-  try {
-    if (extension === '.pdf') {
-      const dataBuffer = fs.readFileSync(filePath);
-      return new Promise((resolve, reject) => {
-        let text = '';
-        new PdfReader().parseBuffer(dataBuffer, (err: any, item: any) => {
-          if (err) reject(err);
-          else if (!item) {
-            console.log(`[Extraction] PDF text length: ${text.length}`);
-            resolve(text.trim());
-          }
-          else if (item.text) text += item.text + ' ';
-        });
-      });
-    } else if (extension === '.docx') {
-      const result = await mammoth.extractRawText({ path: filePath });
-      console.log(`[Extraction] DOCX text length: ${result.value?.length || 0}`);
-      return result.value;
-    }
-  } catch (error) {
-    console.error(`[Extraction] Failed for ${originalName}:`, error);
-  }
-  return '';
+function runUpload(req: express.Request, res: express.Response) {
+  return new Promise<void>((resolve, reject) => {
+    upload.single('file')(req, res, (err: unknown) => (err ? reject(err) : resolve()));
+  });
 }
 
-app.post('/api/upload', upload.single('file'), async (req, res) => {
+app.post('/api/upload', requireAuth, async (req, res) => {
   try {
-    if (!req.file) {
-      console.log('[Upload] No file received');
-      return res.status(400).json({ error: 'No file uploaded' });
+    try {
+      await runUpload(req, res);
+    } catch (err: any) {
+      if (err?.code === 'LIMIT_FILE_SIZE') {
+        return res.status(413).json({ error: `File is too large (max ${MAX_UPLOAD_BYTES / 1024 / 1024} MB).` });
+      }
+      throw err;
     }
-    console.log(`[Upload] File received: ${req.file.originalname} (${req.file.size} bytes)`);
 
-    const extractedText = await extractTextFromFile(req.file.path, req.file.originalname);
-    console.log(`[Upload] Text extracted: ${extractedText.length} characters`);
+    if (!req.file) {
+      return res.status(400).json({ error: 'Upload a PDF, DOCX, TXT or MD file.' });
+    }
 
-    // Note: Saving to MongoDB happens via frontend calling PATCH /api/data/modules/:id
-    console.log(`[Upload] Returning data to frontend for persistence.`);
+    const extractedText = await extractTextFromBuffer(req.file.buffer, req.file.originalname);
+    console.log(`[Upload] ${req.file.originalname}: ${req.file.size} bytes, ${extractedText.length} chars extracted`);
 
+    // Saving to MongoDB happens when the frontend PATCHes the module.
+    const id = uuidv4();
     res.json({
-      id: req.file.filename,
+      id,
       name: req.file.originalname,
       size: req.file.size,
-      geminiFileUri: 'mock-uri-' + req.file.filename,
-      extractedText: extractedText
+      geminiFileUri: 'mock-uri-' + id,
+      extractedText,
     });
   } catch (error: any) {
     console.error('Upload Error:', error);
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: 'Upload failed.' });
   }
 });
 
@@ -2536,10 +2510,20 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', message: 'Backend server is running' });
 });
 
-// Data persistence routes
-app.use('/api/data', dataRoutes);
+// Accounts
+app.use('/api/auth', authRouter);
 
-connectDB();
+// Data persistence routes: always scoped to the signed-in user
+app.use('/api/data', requireAuth, dataRoutes);
+
+connectDB().then(async (connected) => {
+  if (!connected) return;
+  try {
+    await initAuthSecret();
+  } catch (error) {
+    console.error('❌ Could not load the session signing key:', error);
+  }
+});
 app.listen(PORT, () => {
   console.log(`\nBackend server running on http://localhost:${PORT}`);
   console.log('Make sure frontend is running on http://localhost:5173');

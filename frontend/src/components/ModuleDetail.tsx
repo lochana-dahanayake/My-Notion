@@ -3,7 +3,7 @@ import { Module, UploadedFile, ChatMessage, Task, ChatSession } from '../types';
 import { ChevronLeft, FileText, Upload, FileUp, Sparkles, MessageSquare, Loader2, X, ChevronDown, CheckSquare, Plus, Paperclip, Image as ImageIcon, PanelLeftClose, PanelLeftOpen, ArrowRight, ChevronRight } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 import Markdown from 'react-markdown';
-import { API_BASE } from '../lib/api';
+import { apiFetch } from '../lib/api';
 import { AI_MODELS, AIModelId, DEFAULT_AI_MODEL, readStoredAIModel, writeStoredAIModel } from '../lib/models';
 import { TaskList } from './TaskList';
 import { cn } from '../lib/utils';
@@ -45,6 +45,7 @@ export function ModuleDetail({
 }: ModuleDetailProps) {
   const [activeTab, setActiveTab] = useState<'files' | 'chat' | 'tasks'>('files');
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [chatInput, setChatInput] = useState('');
   const [isChatLoading, setIsChatLoading] = useState(false);
   const [chatModel, setChatModel] = useState<AIModelId>(() => readStoredAIModel(LOCAL_MODEL_KEY, DEFAULT_AI_MODEL));
@@ -120,20 +121,28 @@ export function ModuleDetail({
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    // Reset so picking the same file again still fires onChange.
+    e.target.value = '';
     if (!file) return;
 
     setIsUploading(true);
+    setUploadError(null);
     const formData = new FormData();
     formData.append('file', file);
 
     try {
-      const res = await fetch(`${API_BASE}/api/upload`, {
+      const res = await apiFetch(`/api/upload`, {
         method: 'POST',
         body: formData,
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
-      if (data.id) {
+      if (!res.ok) {
+        setUploadError(typeof data?.error === 'string' ? data.error : 'Upload failed.');
+      } else if (data.id) {
+        if (!data.extractedText) {
+          setUploadError(`Uploaded "${data.name}", but no text could be read from it, so the study chat can't use it.`);
+        }
         const newFile: UploadedFile = {
           id: data.id,
           name: data.name,
@@ -146,6 +155,7 @@ export function ModuleDetail({
       }
     } catch (error) {
       console.error(error);
+      setUploadError('Upload failed. Check your connection and try again.');
     } finally {
       setIsUploading(false);
     }
@@ -200,7 +210,7 @@ export function ModuleDetail({
     setIsChatLoading(true);
 
     try {
-      const res = await fetch(`${API_BASE}/api/chat/module`, {
+      const res = await apiFetch(`/api/chat/module`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -341,8 +351,14 @@ export function ModuleDetail({
               </p>
               <label className="btn-primary mt-5 cursor-pointer">
                 Select files
-                <input type="file" className="hidden" onChange={handleFileUpload} accept=".pdf,.doc,.docx,.txt" disabled={isUploading} />
+                <input type="file" className="hidden" onChange={handleFileUpload} accept=".pdf,.docx,.txt,.md" disabled={isUploading} />
               </label>
+              <p className="mt-3 text-[10px] text-[color:var(--muted)]">PDF, DOCX, TXT or MD · up to 25 MB</p>
+              {uploadError && (
+                <p role="alert" className="mx-auto mt-3 max-w-md rounded-xl border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+                  {uploadError}
+                </p>
+              )}
             </Card>
 
             <div className="flex flex-wrap items-center justify-between gap-4">

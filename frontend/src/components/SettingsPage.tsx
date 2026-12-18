@@ -1,10 +1,12 @@
-import { Check } from 'lucide-react';
+import { Check, LogOut } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useTheme } from '../context/ThemeContext';
 import type { ThemeDefinition, ThemeId } from '../lib/themes/types';
 import { Card } from './ui/Card';
 import { SectionHeader } from './ui/SectionHeader';
 import { cn } from '../lib/utils';
+import type { AuthUser } from '../context/AuthContext';
+import { Button } from './ui/Button';
 
 function ThemePreviewCard({
   theme,
@@ -77,7 +79,8 @@ function ThemePreviewCard({
   );
 }
 
-export function SettingsPage() {
+export function SettingsPage({ user, onSignOut }: { user: AuthUser; onSignOut: () => void }) {
+
   const { themeId, setTheme, themes } = useTheme();
 
   return (
@@ -89,6 +92,19 @@ export function SettingsPage() {
       />
 
       <div className="space-y-6">
+        <Card spotlight={false} className="card-pad border border-[color:var(--border)] bg-[color:var(--surface-low)]">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-[color:var(--muted)]">Account</p>
+              <h2 className="mt-1 truncate font-heading text-xl font-semibold text-[color:var(--text)]">{user.name}</h2>
+              <p className="mt-0.5 truncate text-sm text-[color:var(--muted)]">{user.email}</p>
+            </div>
+            <Button variant="danger" onClick={onSignOut} leftIcon={<LogOut className="h-4 w-4" />} className="self-start sm:self-center">
+              Sign out
+            </Button>
+          </div>
+        </Card>
+
         <Card spotlight={false} className="card-pad border border-[color:var(--border)] bg-[color:var(--surface-low)]">
           <div className="mb-5 border-b border-[color:var(--border)] pb-4">
             <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-[color:var(--muted)]">

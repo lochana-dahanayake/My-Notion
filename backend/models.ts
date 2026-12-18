@@ -1,5 +1,9 @@
 import mongoose from 'mongoose';
 
+// NOTE: ids of items embedded inside a workspace must NOT be `unique: true`.
+// Mongoose turns that into a collection-wide unique index (e.g. `modules.id`),
+// and a second workspace with an empty array would then fail to save.
+
 // Chat Message Schema (used in both global and module chats)
 const chatMessageSchema = new mongoose.Schema({
   id: { type: String, required: true },
@@ -28,7 +32,7 @@ const fileSchema = new mongoose.Schema({
 
 // Module Schema
 const moduleSchema = new mongoose.Schema({
-  id: { type: String, required: true, unique: true },
+  id: { type: String, required: true },
   title: { type: String, required: true },
   code: { type: String, required: true },
   color: { type: String, enum: ['blue', 'amber', 'emerald', 'purple', 'rose'], default: 'blue' },
@@ -41,7 +45,7 @@ const moduleSchema = new mongoose.Schema({
 
 // Task Schema
 const taskSchema = new mongoose.Schema({
-  id: { type: String, required: true, unique: true },
+  id: { type: String, required: true },
   title: { type: String, required: true },
   done: { type: Boolean, default: false },
   dueDate: { type: String },
@@ -52,7 +56,7 @@ const taskSchema = new mongoose.Schema({
 
 // Event Schema
 const eventSchema = new mongoose.Schema({
-  id: { type: String, required: true, unique: true },
+  id: { type: String, required: true },
   title: { type: String, required: true },
   startTime: { type: String, required: true },
   endTime: { type: String, required: true },
@@ -64,15 +68,16 @@ const eventSchema = new mongoose.Schema({
 
 // Global Chat History Schema
 const globalChatSchema = new mongoose.Schema({
-  id: { type: String, required: true, unique: true },
+  id: { type: String, required: true },
   messages: [chatMessageSchema],
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now },
 });
 
-// User/Workspace Schema (aggregates all user data)
+// Workspace Schema: all of ONE user's data
 const workspaceSchema = new mongoose.Schema({
   id: { type: String, required: true, unique: true },
+  ownerUserId: { type: String, index: true },
   name: { type: String, default: 'My Workspace' },
   modules: [moduleSchema],
   tasks: [taskSchema],
@@ -83,9 +88,23 @@ const workspaceSchema = new mongoose.Schema({
   updatedAt: { type: Date, default: Date.now },
 });
 
-// Export models
-export const Module = mongoose.model('Module', moduleSchema);
-export const Task = mongoose.model('Task', taskSchema);
-export const Event = mongoose.model('Event', eventSchema);
-export const ChatMessage = mongoose.model('ChatMessage', chatMessageSchema);
+// User account (email + password)
+const userSchema = new mongoose.Schema({
+  id: { type: String, required: true, unique: true },
+  email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+  name: { type: String, required: true, trim: true },
+  passwordHash: { type: String, required: true },
+  workspaceId: { type: String, required: true, unique: true },
+  createdAt: { type: Date, default: Date.now },
+  lastLoginAt: { type: Date, default: Date.now },
+});
+
+// Server-wide settings, e.g. the generated session signing key.
+const appSettingSchema = new mongoose.Schema({
+  key: { type: String, required: true, unique: true },
+  value: { type: String, required: true },
+});
+
+export const User = mongoose.model('User', userSchema);
+export const AppSetting = mongoose.model('AppSetting', appSettingSchema);
 export const Workspace = mongoose.model('Workspace', workspaceSchema);

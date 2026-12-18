@@ -1,368 +1,310 @@
-import express from 'express';
+import express, { type Response } from 'express';
 import { v4 as uuidv4 } from 'uuid';
-import mongoose from 'mongoose';
-import { Workspace, Module, Task, Event } from '../models.js';
+import {
+  DatabaseUnavailableError,
+  EVENT_COLORS,
+  MODULE_COLORS,
+  getCurrentUserWorkspace,
+  pickEventUpdates,
+  pickModuleUpdates,
+  pickTaskUpdates,
+  sanitizeChatMessage,
+} from '../workspace.js';
 
+// Every route here is mounted behind requireAuth (see server.ts), so
+// getCurrentUserWorkspace() always returns the caller's own workspace.
 const router = express.Router();
 
-const WORKSPACE_ID = 'default-user-workspace';
-
-type WorkspaceDocumentLike = {
-  id: string;
-  modules: any[];
-  tasks: any[];
-  events: any[];
-  readNotificationIds: string[];
-  globalChat: { id: string; messages: any[] };
-  save: () => Promise<WorkspaceDocumentLike>;
-};
-
-let fallbackWorkspace: WorkspaceDocumentLike | null = null;
-
-function createFallbackWorkspace(): WorkspaceDocumentLike {
-  if (fallbackWorkspace) return fallbackWorkspace;
-
-  fallbackWorkspace = {
-    id: WORKSPACE_ID,
-    modules: [],
-    tasks: [],
-    events: [],
-    readNotificationIds: [],
-    globalChat: { id: uuidv4(), messages: [] },
-    save: async () => fallbackWorkspace as WorkspaceDocumentLike,
-  };
-
-  return fallbackWorkspace;
+function fail(res: Response, error: unknown, message: string) {
+  if (error instanceof DatabaseUnavailableError) {
+    return res.status(503).json({ error: error.message });
+  }
+  console.error(`${message}:`, error);
+  return res.status(500).json({ error: message });
 }
 
-// Helper to get or create workspace
-async function getOrCreateWorkspace() {
-  if (mongoose.connection.readyState !== 1) {
-    return createFallbackWorkspace();
-  }
-
-  try {
-    let workspace = await Workspace.findOne({ id: WORKSPACE_ID });
-    if (!workspace) {
-      workspace = new Workspace({
-        id: WORKSPACE_ID,
-        modules: [],
-        tasks: [],
-        events: [],
-        readNotificationIds: [],
-        globalChat: { id: uuidv4(), messages: [] },
-      });
-      await workspace.save();
-    }
-    return workspace;
-  } catch {
-    return createFallbackWorkspace();
-  }
+function requiredString(value: unknown, max: number) {
+  return typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : null;
 }
 
 // ===== MODULES =====
-router.get('/modules', async (req, res) => {
+router.get('/modules', async (_req, res) => {
   try {
-    const workspace = await getOrCreateWorkspace();
+    const workspace = await getCurrentUserWorkspace();
     res.json(workspace.modules);
   } catch (error) {
-    console.error('Error fetching modules:', error);
-    res.status(500).json({ error: 'Failed to fetch modules' });
+    fail(res, error, 'Failed to fetch modules');
   }
 });
 
 router.post('/modules', async (req, res) => {
   try {
-    const { title, code, color } = req.body;
-    const workspace = await getOrCreateWorkspace();
+    const title = requiredString(req.body?.title, 200);
+    const code = requiredString(req.body?.code, 50);
+    if (!title || !code) return res.status(400).json({ error: 'Module title and code are required.' });
 
+    const workspace = await getCurrentUserWorkspace();
     const module = {
       id: uuidv4(),
       title,
       code,
-      color: color || 'blue',
+      color: MODULE_COLORS.includes(req.body?.color) ? req.body.color : 'blue',
       files: [],
       chatHistory: [],
+      chatSessions: [],
     };
 
     workspace.modules.push(module as any);
     await workspace.save();
-    res.json(module);
+    res.json(workspace.modules[workspace.modules.length - 1]);
   } catch (error) {
-    console.error('Error creating module:', error);
-    res.status(500).json({ error: 'Failed to create module' });
+    fail(res, error, 'Failed to create module');
   }
 });
 
 router.patch('/modules/:moduleId', async (req, res) => {
   try {
-    const { moduleId } = req.params;
-    const updates = req.body;
-    const workspace = await getOrCreateWorkspace();
+    const workspace = await getCurrentUserWorkspace();
+    const target = workspace.modules.find((m: any) => m.id === req.params.moduleId);
+    if (!target) return res.status(404).json({ error: 'Module not found' });
 
-    const moduleIndex = workspace.modules.findIndex((m: any) => m.id === moduleId);
-    if (moduleIndex === -1) {
-      return res.status(404).json({ error: 'Module not found' });
-    }
-
-    Object.assign(workspace.modules[moduleIndex], updates, { updatedAt: new Date() });
+    Object.assign(target, pickModuleUpdates(req.body), { updatedAt: new Date() });
     await workspace.save();
-    res.json(workspace.modules[moduleIndex]);
+    res.json(target);
   } catch (error) {
-    console.error('Error updating module:', error);
-    res.status(500).json({ error: 'Failed to update module' });
+    fail(res, error, 'Failed to update module');
   }
 });
 
 router.delete('/modules/:moduleId', async (req, res) => {
   try {
-    const { moduleId } = req.params;
-    const workspace = await getOrCreateWorkspace();
-
-    const moduleIndex = workspace.modules.findIndex((m: any) => m.id === moduleId);
-    if (moduleIndex > -1) {
-      (workspace.modules as any).splice(moduleIndex, 1);
+    const workspace = await getCurrentUserWorkspace();
+    const index = workspace.modules.findIndex((m: any) => m.id === req.params.moduleId);
+    if (index > -1) {
+      workspace.modules.splice(index, 1);
+      await workspace.save();
     }
-    await workspace.save();
     res.json({ success: true });
   } catch (error) {
-    console.error('Error deleting module:', error);
-    res.status(500).json({ error: 'Failed to delete module' });
+    fail(res, error, 'Failed to delete module');
   }
 });
 
 // ===== TASKS =====
-router.get('/tasks', async (req, res) => {
+router.get('/tasks', async (_req, res) => {
   try {
-    const workspace = await getOrCreateWorkspace();
+    const workspace = await getCurrentUserWorkspace();
     res.json(workspace.tasks);
   } catch (error) {
-    console.error('Error fetching tasks:', error);
-    res.status(500).json({ error: 'Failed to fetch tasks' });
+    fail(res, error, 'Failed to fetch tasks');
   }
 });
 
 router.post('/tasks', async (req, res) => {
   try {
-    const { title, dueDate, moduleId } = req.body;
-    const workspace = await getOrCreateWorkspace();
+    const title = requiredString(req.body?.title, 500);
+    if (!title) return res.status(400).json({ error: 'Task title is required.' });
+
+    const workspace = await getCurrentUserWorkspace();
+    const moduleId = typeof req.body?.moduleId === 'string' ? req.body.moduleId : undefined;
+    if (moduleId && !workspace.modules.some((m: any) => m.id === moduleId)) {
+      return res.status(400).json({ error: 'Module not found.' });
+    }
 
     const task = {
       id: uuidv4(),
       title,
       done: false,
-      dueDate: dueDate || undefined,
-      moduleId: moduleId || undefined
+      dueDate: typeof req.body?.dueDate === 'string' && req.body.dueDate ? req.body.dueDate.slice(0, 50) : undefined,
+      moduleId,
     };
 
     workspace.tasks.push(task as any);
     await workspace.save();
     res.json(task);
   } catch (error) {
-    console.error('Error creating task:', error);
-    res.status(500).json({ error: 'Failed to create task' });
+    fail(res, error, 'Failed to create task');
   }
 });
 
 router.patch('/tasks/:taskId', async (req, res) => {
   try {
-    const { taskId } = req.params;
-    const updates = req.body;
-    const workspace = await getOrCreateWorkspace();
+    const workspace = await getCurrentUserWorkspace();
+    const target = workspace.tasks.find((t: any) => t.id === req.params.taskId);
+    if (!target) return res.status(404).json({ error: 'Task not found' });
 
-    const taskIndex = workspace.tasks.findIndex((t: any) => t.id === taskId);
-    if (taskIndex === -1) {
-      return res.status(404).json({ error: 'Task not found' });
-    }
-
-    Object.assign(workspace.tasks[taskIndex], updates, { updatedAt: new Date() });
+    Object.assign(target, pickTaskUpdates(req.body), { updatedAt: new Date() });
     await workspace.save();
-    res.json(workspace.tasks[taskIndex]);
+    res.json(target);
   } catch (error) {
-    console.error('Error updating task:', error);
-    res.status(500).json({ error: 'Failed to update task' });
+    fail(res, error, 'Failed to update task');
   }
 });
 
 router.delete('/tasks/:taskId', async (req, res) => {
   try {
-    const { taskId } = req.params;
-    const workspace = await getOrCreateWorkspace();
-
-    const taskIndex = workspace.tasks.findIndex((t: any) => t.id === taskId);
-    if (taskIndex > -1) {
-      (workspace.tasks as any).splice(taskIndex, 1);
+    const workspace = await getCurrentUserWorkspace();
+    const index = workspace.tasks.findIndex((t: any) => t.id === req.params.taskId);
+    if (index > -1) {
+      workspace.tasks.splice(index, 1);
+      await workspace.save();
     }
-    await workspace.save();
     res.json({ success: true });
   } catch (error) {
-    console.error('Error deleting task:', error);
-    res.status(500).json({ error: 'Failed to delete task' });
+    fail(res, error, 'Failed to delete task');
   }
 });
 
 // ===== EVENTS =====
-router.get('/events', async (req, res) => {
+router.get('/events', async (_req, res) => {
   try {
-    const workspace = await getOrCreateWorkspace();
+    const workspace = await getCurrentUserWorkspace();
     res.json(workspace.events);
   } catch (error) {
-    console.error('Error fetching events:', error);
-    res.status(500).json({ error: 'Failed to fetch events' });
+    fail(res, error, 'Failed to fetch events');
   }
 });
 
 router.post('/events', async (req, res) => {
   try {
-    const { title, startTime, endTime, color, description, reminderMinutes } = req.body;
-    const workspace = await getOrCreateWorkspace();
+    const title = requiredString(req.body?.title, 500);
+    const startTime = requiredString(req.body?.startTime, 50);
+    const endTime = requiredString(req.body?.endTime, 50);
+    if (!title || !startTime || !endTime) {
+      return res.status(400).json({ error: 'Event title, start time and end time are required.' });
+    }
 
+    const workspace = await getCurrentUserWorkspace();
     const event = {
       id: uuidv4(),
       title,
       startTime,
       endTime,
-      color: color || 'blue',
-      description,
-      reminderMinutes: reminderMinutes ?? null,
+      color: EVENT_COLORS.includes(req.body?.color) ? req.body.color : 'blue',
+      description: typeof req.body?.description === 'string' ? req.body.description.slice(0, 5000) : undefined,
+      reminderMinutes: typeof req.body?.reminderMinutes === 'number' ? req.body.reminderMinutes : null,
     };
 
     workspace.events.push(event as any);
     await workspace.save();
     res.json(event);
   } catch (error) {
-    console.error('Error creating event:', error);
-    res.status(500).json({ error: 'Failed to create event' });
-  }
-});
-
-router.delete('/events/:eventId', async (req, res) => {
-  try {
-    const { eventId } = req.params;
-    const workspace = await getOrCreateWorkspace();
-
-    const idx = workspace.events.findIndex((e: any) => e.id === eventId);
-    if (idx > -1) {
-      (workspace.events as any).splice(idx, 1);
-      await workspace.save();
-    }
-    res.json({ success: true });
-  } catch (error) {
-    console.error('Error deleting event:', error);
-    res.status(500).json({ error: 'Failed to delete event' });
+    fail(res, error, 'Failed to create event');
   }
 });
 
 router.patch('/events/:eventId', async (req, res) => {
   try {
-    const { eventId } = req.params;
-    const updates = req.body;
-    const workspace = await getOrCreateWorkspace();
+    const workspace = await getCurrentUserWorkspace();
+    const target = workspace.events.find((e: any) => e.id === req.params.eventId);
+    if (!target) return res.status(404).json({ error: 'Event not found' });
 
-    const idx = workspace.events.findIndex((e: any) => e.id === eventId);
-    if (idx === -1) return res.status(404).json({ error: 'Event not found' });
-
-    Object.assign(workspace.events[idx], updates, { updatedAt: new Date() });
+    Object.assign(target, pickEventUpdates(req.body));
     await workspace.save();
-    res.json(workspace.events[idx]);
+    res.json(target);
   } catch (error) {
-    console.error('Error updating event:', error);
-    res.status(500).json({ error: 'Failed to update event' });
+    fail(res, error, 'Failed to update event');
   }
 });
 
-// ===== GLOBAL CHAT =====
-router.get('/chat/global', async (req, res) => {
+router.delete('/events/:eventId', async (req, res) => {
   try {
-    const workspace = await getOrCreateWorkspace();
-    res.json(workspace.globalChat?.messages || []);
+    const workspace = await getCurrentUserWorkspace();
+    const index = workspace.events.findIndex((e: any) => e.id === req.params.eventId);
+    if (index > -1) {
+      workspace.events.splice(index, 1);
+      await workspace.save();
+    }
+    res.json({ success: true });
   } catch (error) {
-    console.error('Error fetching global chat:', error);
-    res.status(500).json({ error: 'Failed to fetch global chat' });
+    fail(res, error, 'Failed to delete event');
   }
 });
 
 // ===== NOTIFICATION READ STATE =====
-router.get('/notifications/read', async (req, res) => {
+router.get('/notifications/read', async (_req, res) => {
   try {
-    const workspace = await getOrCreateWorkspace();
-    const readNotificationIds = Array.isArray((workspace as any).readNotificationIds)
-      ? (workspace as any).readNotificationIds.filter((value: unknown) => typeof value === 'string')
-      : [];
+    const workspace = await getCurrentUserWorkspace();
+    const readNotificationIds = (workspace.readNotificationIds ?? []).filter((v: unknown) => typeof v === 'string');
     res.json({ readNotificationIds });
   } catch (error) {
-    console.error('Error fetching notification read state:', error);
-    res.status(500).json({ error: 'Failed to fetch notification read state' });
+    fail(res, error, 'Failed to fetch notification read state');
   }
 });
 
 router.put('/notifications/read', async (req, res) => {
   try {
-    const incoming = Array.isArray(req.body?.readNotificationIds) ? req.body.readNotificationIds : [];
-    const readNotificationIds = Array.from(new Set(incoming.filter((value: unknown) => typeof value === 'string')));
-    const workspace = await getOrCreateWorkspace();
-    (workspace as any).readNotificationIds = readNotificationIds;
+    const incoming: unknown[] = Array.isArray(req.body?.readNotificationIds) ? req.body.readNotificationIds : [];
+    const readNotificationIds = Array.from(
+      new Set(incoming.filter((v): v is string => typeof v === 'string').map((v) => v.slice(0, 200)))
+    ).slice(-5000);
+    const workspace = await getCurrentUserWorkspace();
+    workspace.readNotificationIds = readNotificationIds as any;
     await workspace.save();
     res.json({ success: true, readNotificationIds });
   } catch (error) {
-    console.error('Error saving notification read state:', error);
-    res.status(500).json({ error: 'Failed to save notification read state' });
+    fail(res, error, 'Failed to save notification read state');
+  }
+});
+
+// ===== GLOBAL CHAT =====
+router.get('/chat/global', async (_req, res) => {
+  try {
+    const workspace = await getCurrentUserWorkspace();
+    res.json(workspace.globalChat?.messages || []);
+  } catch (error) {
+    fail(res, error, 'Failed to fetch global chat');
   }
 });
 
 router.post('/chat/global/message', async (req, res) => {
   try {
-    const message = req.body;
-    const workspace = await getOrCreateWorkspace();
+    const message = sanitizeChatMessage(req.body);
+    if (!message) return res.status(400).json({ error: 'Invalid message.' });
 
+    const workspace = await getCurrentUserWorkspace();
     if (!workspace.globalChat) {
-      (workspace.globalChat as any) = { id: uuidv4(), messages: [] };
+      workspace.globalChat = { id: uuidv4(), messages: [] } as any;
     }
-
-    (workspace.globalChat?.messages as any).push(message);
+    workspace.globalChat!.messages.push(message as any);
     await workspace.save();
     res.json({ success: true });
   } catch (error) {
-    console.error('Error saving global chat message:', error);
-    res.status(500).json({ error: 'Failed to save message' });
+    fail(res, error, 'Failed to save message');
   }
 });
 
 // ===== MODULE CHAT =====
 router.post('/chat/module/:moduleId/message', async (req, res) => {
   try {
-    const { moduleId } = req.params;
-    const { id, role, text, timestamp } = req.body;
-    const workspace = await getOrCreateWorkspace();
+    const message = sanitizeChatMessage(req.body);
+    if (!message) return res.status(400).json({ error: 'Invalid message.' });
 
-    const moduleIndex = workspace.modules.findIndex((m: any) => m.id === moduleId);
-    if (moduleIndex === -1) {
-      return res.status(404).json({ error: 'Module not found' });
-    }
+    const workspace = await getCurrentUserWorkspace();
+    const target = workspace.modules.find((m: any) => m.id === req.params.moduleId);
+    if (!target) return res.status(404).json({ error: 'Module not found' });
 
-    workspace.modules[moduleIndex].chatHistory.push({ id, role, text, timestamp } as any);
+    target.chatHistory.push(message as any);
     await workspace.save();
     res.json({ success: true });
   } catch (error) {
-    console.error('Error saving module chat message:', error);
-    res.status(500).json({ error: 'Failed to save message' });
+    fail(res, error, 'Failed to save message');
   }
 });
 
 // ===== FULL WORKSPACE STATE =====
-router.get('/workspace', async (req, res) => {
+router.get('/workspace', async (_req, res) => {
   try {
-    const workspace = await getOrCreateWorkspace();
+    const workspace = await getCurrentUserWorkspace();
     res.json({
       modules: workspace.modules,
       tasks: workspace.tasks,
       events: workspace.events,
-      readNotificationIds: Array.isArray((workspace as any).readNotificationIds) ? (workspace as any).readNotificationIds : [],
+      readNotificationIds: workspace.readNotificationIds ?? [],
       globalChatHistory: workspace.globalChat?.messages || [],
     });
   } catch (error) {
-    console.error('Error fetching workspace:', error);
-    res.status(500).json({ error: 'Failed to fetch workspace' });
+    fail(res, error, 'Failed to fetch workspace');
   }
 });
 

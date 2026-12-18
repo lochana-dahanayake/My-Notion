@@ -54,10 +54,17 @@ MONGODB_URI=mongodb://localhost:27017/my-notion
 # MONGODB_URI=mongodb+srv://username:password@cluster.mongodb.net/my-notion
 
 # AI APIs (optional - for chat features)
-GOOGLE_GENAI_API_KEY=your_google_genai_key
-ANTHROPIC_API_KEY=your_anthropic_key
+GEMINI_API_KEY=your_gemini_key
 GROQ_API_KEY=your_groq_key
+
+# Accounts (optional)
+JWT_SECRET=      # session signing key; generated and stored in MongoDB when empty
+CORS_ORIGINS=    # e.g. https://your-frontend.example
 ```
+
+**Accounts and privacy:** every user signs up with email + password and gets their own
+workspace. All `/api/data`, `/api/chat` and `/api/upload` requests need a valid session token, and
+the server only ever reads or writes the signed-in user's workspace.
 
 4. **Start Development Servers**
 

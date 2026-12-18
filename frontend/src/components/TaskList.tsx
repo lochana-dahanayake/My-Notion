@@ -40,7 +40,7 @@ export function TaskList({ tasks, onToggleTask, onAddTask, onEditTask, onRemoveT
   const [editingDueDate, setEditingDueDate] = useState('');
   const [isDateOpen, setIsDateOpen] = useState(false);
   const [calendarMonth, setCalendarMonth] = useState(startOfMonth(new Date()));
-  const dateRef = useRef<HTMLDivElement>(null);
+  const dateRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {

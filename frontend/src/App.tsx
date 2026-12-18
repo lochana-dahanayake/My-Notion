@@ -12,6 +12,7 @@ import {
   Sparkles,
   X,
   Menu,
+  LogOut,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useAppStore } from './store';
@@ -35,7 +36,9 @@ import { useAutoHideNavbar } from './hooks/useAutoHideNavbar';
 import { loadRecentPage, saveRecentPage } from './lib/recentPage';
 import { buildWorkspaceNotifications, type WorkspaceNotificationItem, type WorkspaceTab } from './lib/notifications';
 import { addTimetableEntry, generateTimetableOccurrences, loadTimetableEntries, removeTimetableEntry, updateTimetableEntry } from './lib/timetable';
-import { API_BASE } from './lib/api';
+import { apiFetch } from './lib/api';
+import { useAuth, type AuthUser } from './context/AuthContext';
+import { AuthPage } from './components/AuthPage';
 import { TimetableEntry } from './types';
 import { usePwaInstallPrompt } from './hooks/usePwaInstallPrompt';
 
@@ -89,7 +92,7 @@ function saveReadNotificationIds(next: string[]) {
 
 async function saveReadNotificationIdsToServer(next: string[]) {
   try {
-    await fetch(`${API_BASE}/api/data/notifications/read`, {
+    await apiFetch('/api/data/notifications/read', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ readNotificationIds: next }),
@@ -112,7 +115,37 @@ interface SearchResult {
   tab: WorkspaceTab;
 }
 
-export default function App() {
+function firstNameOf(user: AuthUser) {
+  return user.name.trim().split(/\s+/)[0] || 'My';
+}
+
+function UserBadge({ user, onSignOut, compact = false }: { user: AuthUser; onSignOut: () => void; compact?: boolean }) {
+  const initial = (user.name.trim()[0] || user.email[0] || '?').toUpperCase();
+  return (
+    <div className={cn('flex items-center gap-2.5', compact ? 'flex-col' : '')}>
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[color:var(--surface-high)] text-xs font-semibold text-[color:var(--text)]" aria-hidden>
+        {initial}
+      </span>
+      {!compact && (
+        <div className="min-w-0 flex-1 text-left">
+          <p className="truncate text-xs font-semibold text-[color:var(--text)]">{user.name}</p>
+          <p className="truncate text-[10px] text-[color:var(--muted)]">{user.email}</p>
+        </div>
+      )}
+      <button
+        type="button"
+        onClick={onSignOut}
+        className="shrink-0 rounded-xl p-1.5 text-[color:var(--muted)] transition-colors hover:bg-[color:var(--surface-med)] hover:text-rose-300"
+        aria-label="Sign out"
+        title="Sign out"
+      >
+        <LogOut className="h-4 w-4" />
+      </button>
+    </div>
+  );
+}
+
+function WorkspaceApp({ user, onSignOut }: { user: AuthUser; onSignOut: () => void }) {
   const { 
     state, 
     addModule, 
@@ -233,7 +266,7 @@ export default function App() {
 
     const syncNotificationReadState = async () => {
       try {
-        const response = await fetch(`${API_BASE}/api/data/notifications/read`);
+        const response = await apiFetch('/api/data/notifications/read');
         if (!response.ok) return;
         const data = await response.json();
         const serverIds = Array.isArray(data?.readNotificationIds)
@@ -810,8 +843,11 @@ export default function App() {
             </div>
 
             {/* Footer details redesigned */}
-            <div className={cn('pt-4 border-t border-[color:var(--border)] text-[11px] text-[color:var(--muted)] opacity-60 text-center shrink-0', isSidebarOpen ? '' : 'truncate')}>
-              {isSidebarOpen ? 'My-Notion v1.0 · Academic Tool' : 'v1.0'}
+            <div className="shrink-0 space-y-3 border-t border-[color:var(--border)] pt-3">
+              <UserBadge user={user} onSignOut={onSignOut} compact={!isSidebarOpen} />
+              <div className={cn('text-[11px] text-[color:var(--muted)] opacity-60 text-center', isSidebarOpen ? '' : 'truncate')}>
+                {isSidebarOpen ? 'My-Notion v1.0 · Academic Tool' : 'v1.0'}
+              </div>
             </div>
           </div>
           </aside>
@@ -923,7 +959,7 @@ export default function App() {
 
             {activeTab === 'settings' && (
               <div>
-                <SettingsPage />
+                <SettingsPage user={user} onSignOut={onSignOut} />
               </div>
             )}
 
@@ -989,7 +1025,7 @@ export default function App() {
               <div className="flex flex-col gap-6">
                 {/* Top logo */}
                 <div className="flex items-center justify-between pb-3 border-b border-[color:var(--border)]">
-                  <span className="font-heading tracking-tight font-bold text-[color:var(--text)]">Loch's Workspace</span>
+                  <span className="font-heading tracking-tight font-bold text-[color:var(--text)]">{firstNameOf(user)}'s Workspace</span>
                   <button
                     onClick={() => setIsMobileSidebarOpen(false)}
                     className="rounded-full p-1.5 text-[color:var(--muted)] transition-all duration-150 ease hover:bg-[color:var(--surface-med)] hover:text-[color:var(--text)]"
@@ -1024,9 +1060,11 @@ export default function App() {
                   })}
                 </nav>
               </div>
-              {/* Footer My Notion v1 */}
-              <div className="text-[10px] text-[color:var(--muted)] opacity-60 text-center py-2">
-                My-Notion v1.0
+              <div className="space-y-2 border-t border-[color:var(--border)] pt-3">
+                <UserBadge user={user} onSignOut={onSignOut} />
+                <div className="text-[10px] text-[color:var(--muted)] opacity-60 text-center py-1">
+                  My-Notion v1.0
+                </div>
               </div>
             </motion.aside>
           </>
@@ -1047,4 +1085,52 @@ export default function App() {
       </AnimatePresence>
     </div>
   );
+}
+
+function GuestApp() {
+  // Clicking "enter" on the landing page (or arriving with ?stage=workspace)
+  // asks the person to sign in first.
+  const [showAuth, setShowAuth] = useState(
+    () => new URLSearchParams(window.location.search).get('stage') === 'workspace'
+  );
+
+  useEffect(() => {
+    const onPopState = () => {
+      setShowAuth(new URLSearchParams(window.location.search).get('stage') === 'workspace');
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const openAuth = () => {
+    window.history.pushState(null, '', window.location.pathname + '?stage=workspace');
+    setShowAuth(true);
+  };
+
+  const closeAuth = () => {
+    window.history.pushState(null, '', window.location.pathname);
+    setShowAuth(false);
+  };
+
+  if (showAuth) return <AuthPage onBack={closeAuth} />;
+  return <LandingPage onEnterWorkspace={openAuth} moduleCodes={[]} />;
+}
+
+export default function App() {
+  const { status, user, signOut } = useAuth();
+
+  if (status === 'loading') {
+    return (
+      <div className="flex min-h-[100dvh] items-center justify-center bg-[color:var(--app-bg)]">
+        <span className="h-8 w-8 animate-spin rounded-full border-2 border-[color:var(--border)] border-t-[color:var(--accent)]" aria-label="Loading" />
+      </div>
+    );
+  }
+
+  if (status !== 'signed-in' || !user) {
+    return <GuestApp />;
+  }
+
+  // key: a different account gets a fresh component tree (no leftover state).
+  return <WorkspaceApp key={user.id} user={user} onSignOut={signOut} />;
 }
