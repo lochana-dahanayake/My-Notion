@@ -10,6 +10,7 @@ const require = createRequire(import.meta.url);
 const { PdfReader } = require('pdfreader');
 import mammoth from 'mammoth';
 import 'dotenv/config';
+import mongoose from 'mongoose';
 import connectDB from './db.js';
 import dataRoutes from './routes/data.js';
 import { authRouter, getAuthContext, initAuthSecret, requireAuth } from './auth.js';
@@ -2506,8 +2507,16 @@ app.post('/api/upload', requireAuth, async (req, res) => {
   }
 });
 
-app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', message: 'Backend server is running' });
+// Used by the uptime monitor: 200 only when the server AND the database work,
+// so a paused Atlas cluster shows up as "down" instead of silently breaking sign-in.
+app.get('/api/health', async (_req, res) => {
+  try {
+    if (mongoose.connection.readyState !== 1 || !mongoose.connection.db) throw new Error('not connected');
+    await mongoose.connection.db.admin().ping();
+    res.json({ status: 'ok', database: 'ok' });
+  } catch {
+    res.status(503).json({ status: 'degraded', database: 'unavailable' });
+  }
 });
 
 // Accounts
