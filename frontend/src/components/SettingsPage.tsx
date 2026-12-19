@@ -25,7 +25,7 @@ function Notice({ kind, children }: { kind: 'error' | 'success'; children: strin
 }
 
 function AccountCard({ user, onSignOut }: { user: AuthUser; onSignOut: () => void }) {
-  const { updateName, changePassword } = useAuth();
+  const { updateName, changePassword, requestPasswordReset } = useAuth();
   const [isEditingName, setIsEditingName] = useState(false);
   const [name, setName] = useState(user.name);
   const [nameError, setNameError] = useState<string | null>(null);
@@ -38,6 +38,23 @@ function AccountCard({ user, onSignOut }: { user: AuthUser; onSignOut: () => voi
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordSaved, setPasswordSaved] = useState(false);
   const [isSavingPassword, setIsSavingPassword] = useState(false);
+  const [isSendingReset, setIsSendingReset] = useState(false);
+  const [resetNotice, setResetNotice] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+
+  const sendResetLink = async () => {
+    setIsSendingReset(true);
+    setResetNotice(null);
+    try {
+      await requestPasswordReset(user.email);
+      setResetNotice({
+        kind: 'success',
+        text: `We sent a reset link to ${user.email}. It works for one hour; check your spam folder if you don't see it.`,
+      });
+    } catch (err) {
+      setResetNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Could not send the reset email.' });
+    }
+    setIsSendingReset(false);
+  };
 
   const saveName = async (event: FormEvent) => {
     event.preventDefault();
@@ -157,9 +174,20 @@ function AccountCard({ user, onSignOut }: { user: AuthUser; onSignOut: () => voi
       {isChangingPassword && (
         <form onSubmit={savePassword} className="mt-5 max-w-sm space-y-3 border-t border-[color:var(--border)] pt-5" noValidate>
           <div>
-            <label htmlFor="settings-current-password" className="mb-1.5 block text-xs font-medium text-[color:var(--muted)]">Current password</label>
+            <div className="mb-1.5 flex items-baseline justify-between gap-3">
+              <label htmlFor="settings-current-password" className="block text-xs font-medium text-[color:var(--muted)]">Current password</label>
+              <button
+                type="button"
+                onClick={sendResetLink}
+                disabled={isSendingReset}
+                className="text-xs font-medium text-[color:var(--accent)] hover:underline disabled:opacity-60"
+              >
+                {isSendingReset ? 'Sending…' : 'Forgot your password?'}
+              </button>
+            </div>
             <Input id="settings-current-password" type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} maxLength={128} />
           </div>
+          {resetNotice && <Notice kind={resetNotice.kind}>{resetNotice.text}</Notice>}
           <div>
             <label htmlFor="settings-new-password" className="mb-1.5 block text-xs font-medium text-[color:var(--muted)]">New password (at least 8 characters)</label>
             <Input id="settings-new-password" type="password" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} maxLength={128} />
@@ -187,6 +215,7 @@ function AccountCard({ user, onSignOut }: { user: AuthUser; onSignOut: () => voi
               onClick={() => {
                 setIsChangingPassword(false);
                 setPasswordError(null);
+                setResetNotice(null);
                 setCurrentPassword('');
                 setNewPassword('');
                 setConfirmPassword('');
