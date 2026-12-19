@@ -33,7 +33,7 @@ export function LandingCta({ onClick }: LandingCtaProps) {
       initial={{ opacity: 0, y: 18 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.55, delay: 0.32, ease: [0.16, 1, 0.3, 1] }}
-      className="pointer-events-auto mt-10 sm:mt-12"
+      className="pointer-events-auto mt-9"
     >
       <button
         ref={btnRef}
@@ -54,7 +54,7 @@ export function LandingCta({ onClick }: LandingCtaProps) {
         <span className="landing-cta-sheen" aria-hidden />
         <span className="landing-cta-inner">
           <span className="landing-cta-label">Enter workspace</span>
-          <ArrowRight className="landing-cta-icon h-6 w-6" strokeWidth={2.25} />
+          <ArrowRight className="landing-cta-icon h-4 w-4" strokeWidth={2.25} />
         </span>
       </button>
     </motion.div>

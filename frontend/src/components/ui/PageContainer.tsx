@@ -18,9 +18,9 @@ export const PageContainer = React.forwardRef<HTMLDivElement, PageContainerProps
             maxWidthClassName,
             className
           )}
-          initial={{ opacity: 0, y: 8 }}
+          initial={{ opacity: 0, y: 4 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.3, ease: 'easeOut' as any }}
+          transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
           {...(props as any)}
         >
           {children}

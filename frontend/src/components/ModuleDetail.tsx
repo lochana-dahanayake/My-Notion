@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Module, UploadedFile, ChatMessage, Task, ChatSession } from '../types';
-import { ChevronLeft, FileText, Upload, FileUp, Sparkles, MessageSquare, Loader2, X, ChevronDown, CheckSquare, Plus, Paperclip, Image as ImageIcon, PanelLeftClose, PanelLeftOpen, ArrowRight, ChevronRight } from 'lucide-react';
+import { ChevronLeft, FileText, Upload, FileUp, Sparkles, MessageSquare, Loader2, X, ChevronDown, CheckSquare, Plus, Paperclip, Image as ImageIcon, PanelLeftClose, PanelLeftOpen, ArrowRight, ChevronRight, Trash2, ArrowUp } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 import Markdown from 'react-markdown';
 import { apiFetch } from '../lib/api';
@@ -314,12 +314,12 @@ export function ModuleDetail({
         <div>
           <button 
             onClick={onBack} 
-            className={`inline-flex items-center gap-1.5 text-[color:var(--muted)] transition-all duration-150 ease hover:text-[color:var(--text)] ${activeTab === 'chat' ? 'mb-0.5 text-[10px]' : 'mb-2 text-xs'}`}
+            className={`inline-flex items-center gap-1.5 text-[color:var(--muted)] transition duration-150 ease-out hover:text-[color:var(--text)] ${activeTab === 'chat' ? 'mb-0.5 text-[10px]' : 'mb-2 text-xs'}`}
           >
             <ChevronLeft className="h-3 w-3" /> Back to overview
           </button>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className={`font-bold font-heading tracking-tight ${activeTab === 'chat' ? 'text-xl' : 'text-3xl'}`}>{module.title}</h1>
+            <h1 className={`font-semibold tracking-tight ${activeTab === 'chat' ? 'text-xl' : 'text-[26px] sm:text-[28px] leading-tight tracking-[-0.025em]'}`}>{module.title}</h1>
             <span className={`rounded-full border border-[color:var(--border)] bg-[color:var(--surface-low)] px-2 py-0.5 font-mono text-[color:var(--muted)] ${activeTab === 'chat' ? 'text-[10px]' : 'text-xs'}`}>
               {module.code}
             </span>
@@ -362,31 +362,30 @@ export function ModuleDetail({
       {/* 3. Render Tabs details */}
       <div className="flex-1 min-h-0">
         {activeTab === 'files' && (
-          <div className="pb-8 space-y-6">
+          <div className="pb-8 space-y-5">
             
-            {/* Upload Area inside Card */}
-            <Card spotlight={true} className="card-pad text-center bg-[color:var(--surface-low)]">
-              <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-r from-[color:var(--accent)] to-[color:var(--accent-2)] text-[color:var(--on-accent)]">
-                {isUploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}
+            {/* Upload area */}
+            <div className="rounded-2xl border border-dashed border-[color:color-mix(in_srgb,var(--text)_18%,transparent)] bg-[color:var(--surface-low)]/60 px-5 py-8 text-center">
+              <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-xl border border-[color:var(--border)] bg-[color:var(--surface-med)] text-[color:var(--muted)]">
+                {isUploading ? <Loader2 className="h-[18px] w-[18px] animate-spin" /> : <Upload className="h-[18px] w-[18px]" />}
               </div>
-              <h3 className="text-base font-bold font-heading text-[color:var(--text)]">Files</h3>
-              <p className="mx-auto mt-1.5 max-w-md text-xs text-[color:var(--muted)] leading-relaxed">
-                Add course files here.
+              <h3 className="text-[15px] font-medium text-[color:var(--text)]">{isUploading ? 'Uploading…' : 'Upload course files'}</h3>
+              <p className="mx-auto mt-1 max-w-md text-[13px] text-[color:var(--muted)]">
+                The study chat reads these to answer your questions. PDF, DOCX, TXT or MD, up to 25 MB.
               </p>
-              <label className="btn-primary mt-5 cursor-pointer">
+              <label className={cn('btn-primary mt-4 h-9 cursor-pointer px-4 text-[13px]', isUploading && 'pointer-events-none opacity-60')}>
                 Select files
                 <input type="file" className="hidden" onChange={handleFileUpload} accept=".pdf,.docx,.txt,.md" disabled={isUploading} />
               </label>
-              <p className="mt-3 text-[10px] text-[color:var(--muted)]">PDF, DOCX, TXT or MD · up to 25 MB</p>
               {uploadError && (
-                <p role="alert" className="mx-auto mt-3 max-w-md rounded-xl border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+                <p role="alert" className="mx-auto mt-3 max-w-md rounded-[10px] border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-[13px] text-[color:var(--danger-text)]">
                   {uploadError}
                 </p>
               )}
-            </Card>
+            </div>
 
             <div className="flex flex-wrap items-center justify-between gap-4">
-              <h3 className="text-sm font-semibold text-[color:var(--text)] min-w-0">Uploaded Files ({module.files.length})</h3>
+              <h3 className="min-w-0 text-[15px] font-semibold text-[color:var(--text)]">Files <span className="font-normal text-[color:var(--muted)] tabular-nums">{module.files.length}</span></h3>
               <div className="w-full sm:w-36">
                 <Dropdown
                   options={fileSortOptions}
@@ -397,8 +396,8 @@ export function ModuleDetail({
               </div>
             </div>
 
-            {/* Files Grid */}
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {/* Files list */}
+            <div className={cn('overflow-hidden rounded-2xl', module.files.length > 0 && 'divide-y divide-[color:var(--border)] border border-[color:var(--border)] bg-[color:var(--surface-low)]')}>
               {[...module.files]
                 .sort((a, b) => {
                   if (fileSort === 'alpha') return a.name.localeCompare(b.name);
@@ -406,17 +405,15 @@ export function ModuleDetail({
                   return new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime();
                 })
                 .map((file) => (
-                  <Card key={file.id} spotlight={true} className="card-pad bg-[color:var(--surface-low)] relative group">
-                    <div className="flex items-start gap-3 pr-6">
-                      <div className="rounded-xl bg-[color:var(--surface-med)] p-2.5 text-[color:var(--accent)] border border-[color:var(--border)] shrink-0">
-                        <FileUp className="h-4.5 w-4.5" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-semibold text-[color:var(--text)]" title={file.name}>{file.name}</p>
-                        <p className="mt-1 text-[10px] text-[color:var(--muted)]">
-                          {(file.size / 1024 / 1024).toFixed(2)} MB · {new Date(file.uploadedAt).toLocaleDateString()}
-                        </p>
-                      </div>
+                  <div key={file.id} className="group flex items-center gap-3 px-4 py-3 transition-colors duration-150 hover:bg-[color:color-mix(in_srgb,var(--text)_3%,transparent)]">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[color:var(--border)] bg-[color:var(--surface-med)] text-[color:var(--muted)]">
+                      <FileUp className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-[color:var(--text)]" title={file.name}>{file.name}</p>
+                      <p className="text-xs tabular-nums text-[color:var(--muted)]">
+                        {(file.size / 1024 / 1024).toFixed(2)} MB · {new Date(file.uploadedAt).toLocaleDateString()}
+                      </p>
                     </div>
                     <button
                       onClick={() => {
@@ -424,15 +421,15 @@ export function ModuleDetail({
                           updateModule(module.id, { files: module.files.filter((currentFile) => currentFile.id !== file.id) });
                         }
                       }}
-                      className="absolute right-2.5 top-2.5 rounded-full p-1 text-[color:var(--muted)] opacity-60 transition-all duration-150 ease hover:opacity-100 hover:bg-[color:var(--surface-med)] hover:text-rose-400"
+                      className="icon-btn h-8 w-8 shrink-0 rounded-md text-[color:var(--muted)] hover:bg-rose-500/10 hover:text-[color:var(--danger-text)] focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
                       aria-label={`Remove ${file.name}`}
                     >
-                      <X className="h-3.5 w-3.5" />
+                      <Trash2 className="h-3.5 w-3.5" />
                     </button>
-                  </Card>
+                  </div>
                 ))}
               {module.files.length === 0 && (
-                <div className="col-span-full py-12 text-center text-xs text-[color:var(--muted)]">
+                <div className="py-10 text-center text-[13px] text-[color:var(--muted)]">
                   No files uploaded yet.
                 </div>
               )}
@@ -445,10 +442,10 @@ export function ModuleDetail({
             
             {/* Desktop Sessions list sidebar (Collapsible) */}
             <div className={cn(
-              "hidden lg:flex flex-col rounded-2xl bg-[color:var(--surface-low)] border border-[color:var(--border)] overflow-hidden transition-all duration-150 ease shrink-0 min-w-0",
+              "hidden lg:flex flex-col rounded-2xl bg-[color:var(--surface-low)] border border-[color:var(--border)] overflow-hidden transition-[width] duration-200 ease-out shrink-0 min-w-0",
               isSidebarCollapsed ? "w-20" : "w-60"
             )}>
-              <div className="p-3 border-b border-[color:var(--border)] flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-2 border-b border-[color:var(--border)] p-2">
                 {!isSidebarCollapsed && (
                   <Button
                     variant="primary"
@@ -457,13 +454,14 @@ export function ModuleDetail({
                     className="flex-1"
                     leftIcon={<Plus className="h-3.5 w-3.5" />}
                   >
-                    New Chat
+                    New chat
                   </Button>
                 )}
                 <button 
                   onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+                  aria-label={isSidebarCollapsed ? 'Expand study sessions' : 'Collapse study sessions'}
                   className={cn(
-                    "flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[color:var(--muted)] transition-all duration-150 ease hover:bg-[color:var(--surface-med)] hover:text-[color:var(--text)] focus:outline-none",
+                    "icon-btn h-8 w-8 shrink-0 rounded-md text-[color:var(--muted)] hover:bg-[color:var(--surface-med)] hover:text-[color:var(--text)]",
                     isSidebarCollapsed && "mx-auto"
                   )}
                   title={isSidebarCollapsed ? "Expand study sessions" : "Collapse study sessions"}
@@ -479,11 +477,11 @@ export function ModuleDetail({
                     onClick={() => setActiveSessionId(s.id)}
                     title={isSidebarCollapsed ? s.title : undefined}
                     className={cn(
-                      "w-full rounded-xl py-2.5 text-left text-xs transition-all duration-150 ease flex flex-col justify-center",
+                      "flex w-full flex-col justify-center rounded-lg py-2 text-left text-[13px] transition-colors duration-150",
                       activeSessionId === s.id 
-                        ? "bg-[color:var(--accent)]/10 text-[color:var(--accent)] font-semibold border border-[color:var(--accent)]/15" 
-                        : "text-[color:var(--muted)] hover:bg-[color:var(--surface-med)] hover:text-[color:var(--text)]",
-                      isSidebarCollapsed ? "px-0 items-center" : "px-3.5"
+                        ? "bg-[color:color-mix(in_srgb,var(--accent)_14%,transparent)] font-medium text-[color:var(--text)]" 
+                        : "text-[color:var(--muted)] hover:bg-[color:color-mix(in_srgb,var(--text)_5%,transparent)] hover:text-[color:var(--text)]",
+                      isSidebarCollapsed ? "px-0 items-center" : "px-3"
                     )}
                   >
                     {isSidebarCollapsed ? (
@@ -491,7 +489,7 @@ export function ModuleDetail({
                     ) : (
                       <>
                         <div className="truncate pr-5">{s.title}</div>
-                        <div className="mt-0.5 text-[9px] opacity-60">
+                        <div className="mt-0.5 text-[11px] font-normal tabular-nums text-[color:var(--muted)]">
                           {new Date(s.updatedAt).toLocaleDateString()}
                         </div>
                       </>
@@ -505,7 +503,7 @@ export function ModuleDetail({
                         updateModule(module.id, { chatSessions: sessions.filter(sess => sess.id !== s.id) });
                         if (activeSessionId === s.id) setActiveSessionId(null);
                       }}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-[color:var(--muted)] opacity-0 transition-all duration-150 ease hover:text-rose-400 focus-visible:opacity-100 group-hover:opacity-100"
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-[color:var(--muted)] opacity-0 transition-opacity duration-150 hover:bg-rose-500/10 hover:text-[color:var(--danger-text)] focus-visible:opacity-100 group-hover:opacity-100"
                       aria-label={`Delete chat ${s.title}`}
                     >
                       <X className="h-3.5 w-3.5" />
@@ -514,8 +512,8 @@ export function ModuleDetail({
                   </div>
                 ))}
                 {sessions.length === 0 && (
-                  <div className="px-2 py-8 text-center text-[10px] text-[color:var(--muted)]">
-                    {isSidebarCollapsed ? <Plus className="h-4 w-4 mx-auto" /> : "No past sessions"}
+                  <div className="px-2 py-8 text-center text-xs text-[color:var(--muted)]">
+                    {isSidebarCollapsed ? <Plus className="h-4 w-4 mx-auto" /> : "No chats yet"}
                   </div>
                 )}
               </div>
@@ -525,13 +523,13 @@ export function ModuleDetail({
             <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface-low)]">
               
               {/* Mobile Sessions strip */}
-              <div className="flex items-center justify-between border-b border-[color:var(--border)] p-3 lg:hidden shrink-0 bg-[color:var(--surface-med)]/30">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[color:var(--muted)]">
-                  {activeSession?.title || 'Study Chat'}
+              <div className="flex shrink-0 items-center justify-between border-b border-[color:var(--border)] py-2 pl-4 pr-2 lg:hidden">
+                <span className="truncate text-sm font-medium text-[color:var(--text)]">
+                  {activeSession?.title || 'Study chat'}
                 </span>
                 <button 
                   onClick={handleNewChat}
-                  className="h-10 w-10 rounded-full text-[color:var(--accent)] transition-all duration-150 ease hover:bg-[color:var(--accent)]/10"
+                  className="icon-btn h-9 w-9 text-[color:var(--muted)] hover:bg-[color:var(--surface-med)] hover:text-[color:var(--text)]"
                   aria-label="New study chat session"
                 >
                   <Plus className="h-4 w-4" />
@@ -539,49 +537,50 @@ export function ModuleDetail({
               </div>
 
               {/* Message scroll list */}
-              <div className="flex-1 space-y-4 overflow-y-auto overflow-x-hidden bg-[radial-gradient(circle_at_top,_rgba(255,255,255,0.03),_transparent_42%)] px-4 py-4 text-sm leading-relaxed scroll-smooth" ref={scrollRef}>
+              <div className="flex-1 space-y-5 overflow-y-auto overflow-x-hidden px-4 py-5 text-sm leading-relaxed scroll-smooth sm:px-6" ref={scrollRef}>
                 {currentChatHistory.length === 0 && (
-                  <Card spotlight={false} className="card-pad bg-[color:var(--surface-low)]/80">
-                    <p className="text-sm font-bold text-[color:var(--text)] font-heading">Interactive Module Guide</p>
-                    <p className="text-xs text-[color:var(--muted)] mt-1.5 leading-relaxed">
-                      Ask for summaries, lecture notes flashcards, syllabus breakdowns, or quiz mockups grounded in {module.code} slides.
+                  <div className="mx-auto flex max-w-md flex-col items-center pt-8 text-center">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[color:var(--border)] bg-[color:var(--surface-med)] text-[color:var(--accent)]">
+                      <Sparkles className="h-[18px] w-[18px]" />
+                    </span>
+                    <p className="mt-3 text-[15px] font-medium text-[color:var(--text)]">Study {module.code} with AI</p>
+                    <p className="mt-1 text-[13px] text-[color:var(--muted)]">
+                      Ask for summaries, flashcards, syllabus breakdowns or practice questions, grounded in this module's files.
                     </p>
-                    <div className="mt-4 flex flex-wrap gap-2">
-                      <button
-                        onClick={() => setChatInput('Explain the first topic from the uploaded lectures.')}
-                        className="rounded-full border border-[color:var(--border)] bg-[color:var(--surface-high)]/60 px-3 py-1.5 text-[10px] text-[color:var(--muted)] transition-all duration-150 ease hover:text-[color:var(--text)] hover:border-[color:var(--border-focus)]/30"
-                      >
-                        Explain first topic
-                      </button>
-                      <button
-                        onClick={() => setChatInput('Give me a quiz question about the lecture content.')}
-                        className="rounded-full border border-[color:var(--border)] bg-[color:var(--surface-high)]/60 px-3 py-1.5 text-[10px] text-[color:var(--muted)] transition-all duration-150 ease hover:text-[color:var(--text)] hover:border-[color:var(--border-focus)]/30"
-                      >
-                        Quiz me
-                      </button>
+                    <div className="mt-4 flex flex-wrap justify-center gap-2">
+                      {[
+                        { label: 'Explain the first topic', prompt: 'Explain the first topic from the uploaded lectures.' },
+                        { label: 'Quiz me', prompt: 'Give me a quiz question about the lecture content.' },
+                      ].map((chip) => (
+                        <button
+                          key={chip.label}
+                          onClick={() => setChatInput(chip.prompt)}
+                          className="pressable rounded-lg border border-[color:var(--border)] bg-[color:var(--surface-med)] px-3 py-1.5 text-xs text-[color:var(--muted)] transition-colors hover:text-[color:var(--text)]"
+                        >
+                          {chip.label}
+                        </button>
+                      ))}
                     </div>
-                  </Card>
+                  </div>
                 )}
 
                 {currentChatHistory.map((message) => (
-                  <div key={message.id} className={`flex min-w-0 gap-3 ${message.role === 'user' ? 'flex-row-reverse' : ''}`}>
-                    <div className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full shadow-sm text-[9px] font-bold ${
-                      message.role === 'user' 
-                        ? 'bg-[color:var(--accent)] text-[color:var(--on-accent)]' 
-                        : 'bg-[color:var(--surface-low)] text-[color:var(--accent)] border border-[color:var(--border)]'
-                    }`}>
-                      {message.role === 'user' ? 'YOU' : <Sparkles className="h-3.5 w-3.5" />}
-                    </div>
+                  <div key={message.id} className={cn('flex min-w-0 gap-3', message.role === 'user' && 'justify-end')}>
+                    {message.role !== 'user' && (
+                      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[color:var(--border)] bg-[color:var(--surface-med)] text-[color:var(--accent)]">
+                        <Sparkles className="h-3.5 w-3.5" />
+                      </div>
+                    )}
                     <div className={cn(
-                      'min-w-0 max-w-[88%] overflow-hidden rounded-2xl px-4 py-2.5 shadow-sm border',
+                      'min-w-0 overflow-hidden text-[color:var(--text)]',
                       message.role === 'user' 
-                        ? 'bg-[color:var(--surface-low)] border-[color:var(--border)] text-[color:var(--text)]' 
-                        : 'bg-[color:var(--surface-high)]/30 border-[color:var(--border)] text-[color:var(--text)]'
+                        ? 'max-w-[80%] rounded-2xl rounded-br-md bg-[color:color-mix(in_srgb,var(--accent)_18%,var(--surface-med))] px-3.5 py-2' 
+                        : 'max-w-[calc(100%-2.5rem)] pt-0.5'
                     )}>
                       {message.attachments && message.attachments.length > 0 && (
                         <div className="mb-2 flex flex-wrap gap-2">
                           {message.attachments.map((att, i) => (
-                            <div key={i} className="flex items-center gap-1.5 rounded-lg bg-[color:var(--surface-low)] px-2 py-1 text-[9px] font-medium border border-[color:var(--border)]">
+                            <div key={i} className="flex items-center gap-1.5 rounded-md border border-[color:var(--border)] bg-[color:var(--surface-low)] px-2 py-1 text-[11px] font-medium">
                               {att.type.startsWith('image/') ? <ImageIcon className="h-3 w-3" /> : <Paperclip className="h-3 w-3" />}
                               <span className="max-w-[100px] truncate">{att.name}</span>
                             </div>
@@ -597,34 +596,34 @@ export function ModuleDetail({
 
                 {isChatLoading && (
                   <div className="flex gap-3">
-                    <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[color:var(--surface-low)] text-[color:var(--accent)] border border-[color:var(--border)]">
+                    <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[color:var(--border)] bg-[color:var(--surface-med)] text-[color:var(--accent)]">
                       <Sparkles className="h-3.5 w-3.5" />
                     </div>
-                    <div className="flex items-center rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface-high)]/20 px-3.5 py-2 text-sm text-[color:var(--muted)]">
-                      <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin text-[color:var(--accent)]" /> AI is typing...
+                    <div className="flex items-center pt-0.5 text-sm text-[color:var(--muted)]" role="status">
+                      <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> Thinking…
                     </div>
                   </div>
                 )}
               </div>
 
               {/* Chat Input panel */}
-              <div className="border-t border-[color:var(--border)] px-4 py-3 shrink-0 bg-[color:var(--surface-low)]/70 backdrop-blur-sm will-change-transform transform-gpu pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+              <div className="shrink-0 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-1 sm:px-4">
                 {attachmentError && (
-                  <p role="alert" className="mb-2 rounded-xl border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+                  <p role="alert" className="mb-2 rounded-[10px] border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-[13px] text-[color:var(--danger-text)]">
                     {attachmentError}
                   </p>
                 )}
                 {chatAttachments.length > 0 && (
                   <div className="mb-3 flex flex-wrap gap-2 px-1">
                     {chatAttachments.map((att, i) => (
-                      <div key={i} className="group relative flex items-center gap-2 rounded-xl border border-[color:var(--border)] bg-[color:var(--surface-low)] px-2.5 py-1.5 text-xs">
+                      <div key={i} className="group relative flex items-center gap-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--surface-med)] px-2.5 py-1.5 text-xs">
                         {att.type.startsWith('image/') ? <ImageIcon className="h-3.5 w-3.5 text-[color:var(--accent)]" /> : <Paperclip className="h-3.5 w-3.5 text-[color:var(--accent)]" />}
                         <span className="max-w-[120px] truncate font-medium text-xs">{att.name}</span>
                         <button 
                           type="button"
                           aria-label={`Remove ${att.name}`}
                           onClick={() => setChatAttachments(prev => prev.filter((_, index) => index !== i))}
-                          className="ml-1 rounded-full p-0.5 text-[color:var(--muted)] transition-all duration-150 ease hover:bg-[color:var(--surface-med)] hover:text-[color:var(--text)]"
+                          className="ml-1 rounded-full p-0.5 text-[color:var(--muted)] transition duration-150 ease-out hover:bg-[color:var(--surface-med)] hover:text-[color:var(--text)]"
                         >
                           <X className="h-3 w-3" />
                         </button>
@@ -633,7 +632,7 @@ export function ModuleDetail({
                   </div>
                 )}
                 
-                <form onSubmit={(e) => { e.preventDefault(); handleSendMessage(); }} className="flex items-end gap-2">
+                <form onSubmit={(e) => { e.preventDefault(); handleSendMessage(); }} className="flex items-center gap-1.5 rounded-xl border border-[color:var(--border)] bg-[color:var(--surface-med)] p-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.15)] transition-[border-color,box-shadow] duration-150 focus-within:border-[color:var(--accent)] focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--accent)_16%,transparent)]">
                   <input
                     type="file"
                     ref={fileInputRef}
@@ -665,14 +664,15 @@ export function ModuleDetail({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="icon-btn shrink-0 bg-[color:var(--surface-med)] border border-[color:var(--border)] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--surface-high)]"
+                    className="icon-btn h-9 w-9 shrink-0 rounded-lg text-[color:var(--muted)] hover:bg-[color:var(--surface-high)] hover:text-[color:var(--text)]"
                     title="Attach images or slides"
+                    aria-label="Attach images or slides"
                   >
-                    <Plus className="h-4.5 w-4.5" />
+                    <Paperclip className="h-4 w-4" />
                   </button>
                   
-                  <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_3rem] gap-2">
-                    <Input
+                  <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                    <input
                       value={chatInput}
                       onChange={(e) => setChatInput(e.target.value)}
                       onKeyDown={(e) => {
@@ -681,16 +681,17 @@ export function ModuleDetail({
                           handleSendMessage();
                         }
                       }}
-                      placeholder="Ask lecture summaries or paper points..."
-                      className="min-w-0"
+                      placeholder={`Ask about ${module.code}…`}
+                      aria-label="Message"
+                      className="h-9 min-w-0 flex-1 bg-transparent px-1 text-sm text-[color:var(--text)] outline-none placeholder:text-[color:var(--muted)] focus-visible:outline-none"
                     />
                     <button
                       type="submit"
                       aria-label="Send message"
                       disabled={isChatLoading || (!chatInput.trim() && chatAttachments.length === 0)}
-                      className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[color:var(--accent)] text-[color:var(--on-accent)] transition-all duration-150 ease hover:scale-[1.02] disabled:pointer-events-none disabled:opacity-50"
+                      className="btn-primary h-9 w-9 shrink-0 px-0 disabled:pointer-events-none disabled:opacity-40"
                     >
-                      <ChevronRight className="h-4 w-4" />
+                      <ArrowUp className="h-4 w-4" />
                     </button>
                   </div>
                 </form>
@@ -702,14 +703,14 @@ export function ModuleDetail({
 
         {activeTab === 'tasks' && (
           <div className="pb-8 pt-2">
-            <Card spotlight={false} className="card-pad bg-[color:var(--surface-low)]">
+            <Card className="card-pad bg-[color:var(--surface-low)]">
               <TaskList 
                 tasks={tasks}
                 onToggleTask={onToggleTask}
                 onAddTask={onAddTask}
                 onEditTask={onEditTask}
                 onRemoveTask={onRemoveTask}
-                title="Class Todo tasks"
+                title="Module tasks"
               />
             </Card>
           </div>
@@ -734,9 +735,9 @@ export function ModuleDetail({
             className="w-full"
             leftIcon={<Plus className="h-4 w-4" />}
           >
-            New Chat
+            New chat
           </Button>
-          <div className="max-h-[50vh] overflow-y-auto space-y-1.5 -mr-1 pr-1">
+          <div className="max-h-[50vh] overflow-y-auto space-y-1 -mr-1 pr-1">
             {sessions.map((session) => (
               <button
                 key={session.id}
@@ -745,21 +746,21 @@ export function ModuleDetail({
                   setIsMobileSessionsOpen(false);
                 }}
                 className={cn(
-                  'flex w-full items-start justify-between gap-3 rounded-xl px-4 py-3 text-left border transition-all duration-150 ease text-xs',
+                  'flex w-full items-start justify-between gap-3 rounded-[10px] px-3 py-2.5 text-left text-[13px] transition-colors duration-150',
                   activeSessionId === session.id 
-                    ? 'bg-[color:var(--accent)]/10 border-[color:var(--accent)] text-[color:var(--accent)] font-semibold' 
-                    : 'bg-[color:var(--surface-low)] border-[color:var(--border)] text-[color:var(--muted)]'
+                    ? 'bg-[color:color-mix(in_srgb,var(--accent)_14%,transparent)]' 
+                    : 'hover:bg-[color:color-mix(in_srgb,var(--text)_5%,transparent)]'
                 )}
               >
                 <div className="min-w-0">
-                  <div className="truncate font-semibold text-[color:var(--text)]">{session.title}</div>
-                  <div className="mt-1 text-[10px] text-[color:var(--muted)] opacity-80">{new Date(session.updatedAt).toLocaleDateString()}</div>
+                  <div className="truncate font-medium text-[color:var(--text)]">{session.title}</div>
+                  <div className="mt-0.5 text-[11px] tabular-nums text-[color:var(--muted)]">{new Date(session.updatedAt).toLocaleDateString()}</div>
                 </div>
               </button>
             ))}
             {sessions.length === 0 && (
-              <div className="py-8 text-center text-xs text-[color:var(--muted)]">
-                No past sessions yet.
+              <div className="py-8 text-center text-[13px] text-[color:var(--muted)]">
+                No chats yet.
               </div>
             )}
           </div>

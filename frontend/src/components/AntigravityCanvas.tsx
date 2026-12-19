@@ -132,16 +132,13 @@ export function AntigravityCanvas({ variant = 'default', moduleCodes = [] }: Ant
       ? [...landingBaseTags, ...dynamicCodes]
       : ['My-Notion', 'Academic', 'Personal', 'Calendar', 'Study', 'RAG', ...dynamicCodes];
 
+    // Neutral glass chips: one quiet look instead of a rainbow of glows.
     const colors = [
-      { text: '#38bdf8', bg: 'rgba(56, 189, 248, 0.18)', border: 'rgba(56, 189, 248, 0.45)', glow: 'rgba(56, 189, 248, 0.35)' },
-      { text: '#fbbf24', bg: 'rgba(251, 191, 36, 0.16)', border: 'rgba(251, 191, 36, 0.42)', glow: 'rgba(251, 191, 36, 0.3)' },
-      { text: '#34d399', bg: 'rgba(52, 211, 153, 0.17)', border: 'rgba(52, 211, 153, 0.42)', glow: 'rgba(52, 211, 153, 0.32)' },
-      { text: '#a78bfa', bg: 'rgba(139, 92, 246, 0.17)', border: 'rgba(139, 92, 246, 0.42)', glow: 'rgba(139, 92, 246, 0.32)' },
-      { text: '#fb7185', bg: 'rgba(251, 113, 133, 0.17)', border: 'rgba(251, 113, 133, 0.42)', glow: 'rgba(251, 113, 133, 0.32)' },
+      { text: 'rgba(226, 232, 240, 0.86)', bg: 'rgba(255, 255, 255, 0.045)', border: 'rgba(255, 255, 255, 0.12)', glow: 'rgba(0, 0, 0, 0.35)' },
     ];
 
     const tagFontSize = isLanding ? 15 : 13;
-    const tagFont = `600 ${tagFontSize}px "Manrope", ui-sans-serif, sans-serif`;
+    const tagFont = `500 ${tagFontSize}px "Geist", ui-sans-serif, system-ui, sans-serif`;
     ctx.font = tagFont;
 
     const textNodes: TextNode[] = tagTexts.map((text, i) => {
@@ -218,6 +215,20 @@ export function AntigravityCanvas({ variant = 'default', moduleCodes = [] }: Ant
             const force = (repulsionRadius - dist) / repulsionRadius;
             node.vx += (dx / dist) * force * pushStrength;
             node.vy += (dy / dist) * force * pushStrength;
+          }
+        }
+
+        // Keep a soft clear oval in the middle so the title, tagline and button (or the sign-in card) stay readable.
+        if (isLanding) {
+          const rx = Math.min(430, width * 0.42) + node.width / 2;
+          const ry = Math.min(210, height * 0.27) + node.height / 2;
+          const ex = (node.x - width / 2) / rx;
+          const ey = (node.y - height / 2) / ry;
+          const d = Math.sqrt(ex * ex + ey * ey);
+          if (d < 1) {
+            const push = (1 - d) * 0.28;
+            node.vx += d > 0.001 ? (ex / d) * push : 0;
+            node.vy += d > 0.001 ? (ey / d) * push : push;
           }
         }
 
@@ -378,15 +389,15 @@ export function AntigravityCanvas({ variant = 'default', moduleCodes = [] }: Ant
         if (isLanding) {
           ctx.save();
           ctx.shadowColor = node.glowColor;
-          ctx.shadowBlur = 16;
-          ctx.fillStyle = 'rgba(12, 18, 32, 0.55)';
+          ctx.shadowBlur = 12;
+          ctx.fillStyle = 'rgba(12, 18, 32, 0.5)';
           ctx.beginPath();
           ctx.roundRect(x, y, node.width, node.height, radius);
           ctx.fill();
           ctx.restore();
 
           const glass = ctx.createLinearGradient(x, y, x, y + node.height);
-          glass.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
+          glass.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
           glass.addColorStop(0.45, 'rgba(255, 255, 255, 0.03)');
           glass.addColorStop(1, 'rgba(255, 255, 255, 0)');
           ctx.fillStyle = node.bgColor;
@@ -399,7 +410,7 @@ export function AntigravityCanvas({ variant = 'default', moduleCodes = [] }: Ant
           ctx.fill();
 
           ctx.strokeStyle = node.borderColor;
-          ctx.lineWidth = 1.5;
+          ctx.lineWidth = 1;
           ctx.beginPath();
           ctx.roundRect(x, y, node.width, node.height, radius);
           ctx.stroke();

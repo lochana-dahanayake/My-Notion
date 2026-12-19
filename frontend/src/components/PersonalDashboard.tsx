@@ -6,6 +6,7 @@ import { format, isAfter, isToday, parseISO, startOfDay } from 'date-fns';
 
 // Import UI primitives
 import { Card } from './ui/Card';
+import { StatCard } from './ui/StatCard';
 import { Button } from './ui/Button';
 import { SectionHeader } from './ui/SectionHeader';
 
@@ -76,64 +77,58 @@ export function PersonalDashboard({
       />
 
       {/* 2. Responsive wrap cards grid */}
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
         {[
           { label: 'Open tasks', value: openCount, icon: CheckSquare },
           { label: 'Completed tasks', value: completedCount, icon: CheckSquare },
           { label: 'Upcoming events', value: upcomingEvents.length, icon: Calendar },
         ].map((stat, index) => (
-          <Card key={`${stat.label}-${index}`} spotlight={true} className="card-pad bg-[color:var(--surface-low)]">
-            <div className="flex items-center justify-between">
-              <p className="text-xs uppercase tracking-[0.2em] text-[color:var(--muted)] font-semibold">{stat.label}</p>
-              <stat.icon className="h-5 w-5 text-[color:var(--accent)]" />
-            </div>
-            <p className="mt-3 text-3xl font-bold font-heading text-[color:var(--text)] sm:text-4xl">{stat.value}</p>
-          </Card>
+          <StatCard key={`${stat.label}-${index}`} label={stat.label} value={stat.value} icon={stat.icon} />
         ))}
       </div>
 
       {/* 3. Splitted Page Columns */}
-      <div className="flex flex-col gap-6 xl:flex-row xl:items-start">
+      <div className="flex flex-col gap-5 xl:flex-row xl:items-start">
         
         {/* Left Column: Personal Checklist */}
-        <Card spotlight={false} className="card-pad bg-[color:var(--surface-low)] flex-1 min-w-0 xl:flex-[1.3] xl:basis-0">
+        <Card className="card-pad bg-[color:var(--surface-low)] flex-1 min-w-0 xl:flex-[1.3] xl:basis-0">
           <TaskList
             tasks={personalTasks}
             onToggleTask={onToggleTask}
             onAddTask={(title, dueDate) => onAddTask(title, dueDate)}
             onEditTask={onEditTask}
             onRemoveTask={onRemoveTask}
-            title="Personal Todo List"
+            title="To-do"
           />
         </Card>
 
         {/* Right Column: Upcoming Agenda */}
-        <div className="space-y-4 min-w-0 flex-1 xl:flex-[0.9] xl:basis-0">
-          <div className="flex items-center gap-2 text-base font-bold font-heading text-[color:var(--text)] pl-1">
-            <Calendar className="h-4.5 w-4.5 text-[color:var(--accent)]" /> 
-            Focus Agenda
-          </div>
-          <Card spotlight={false} className="card-pad bg-[color:var(--surface-low)]">
+        <div className="min-w-0 flex-1 xl:flex-[0.9] xl:basis-0">
+          <Card className="card-pad bg-[color:var(--surface-low)]">
+            <h2 className="mb-3 flex items-center gap-2 text-[15px] font-semibold text-[color:var(--text)]">
+              <Calendar className="h-4 w-4 text-[color:var(--muted)]" />
+              Agenda
+            </h2>
             {upcomingTasks.length > 0 || upcomingEvents.length > 0 ? (
               <div className="space-y-5">
                 {upcomingTasks.length > 0 && (
                   <div>
-                    <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-[color:var(--muted)]">Tasks due soon</p>
-                    <div className="space-y-2">
+                    <p className="eyebrow mb-1.5">Due soon</p>
+                    <div className="-mx-2">
                       {upcomingTasks.map((task) => (
                         <button
                           key={task.id}
                           onClick={() => onToggleTask(task.id)}
                           title="Mark as done"
                           aria-label={`Mark "${task.title}" as done`}
-                          className="group w-full flex items-center gap-3 rounded-xl bg-[color:var(--surface-med)] border border-[color:var(--border)] px-4 py-3 text-left transition-all duration-150 ease hover:border-[color:var(--border-focus)]/30"
+                          className="group flex w-full items-center gap-3 rounded-[10px] px-2 py-2 text-left transition-colors duration-150 hover:bg-[color:color-mix(in_srgb,var(--text)_5%,transparent)]"
                         >
                           <span className="relative h-4 w-4 shrink-0 text-[color:var(--muted)] group-hover:text-[color:var(--accent)]">
                             <Circle className="absolute inset-0 h-4 w-4 transition-opacity group-hover:opacity-0" />
                             <CheckSquare className="absolute inset-0 h-4 w-4 opacity-0 transition-opacity group-hover:opacity-100" />
                           </span>
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-semibold text-[color:var(--text)]" title={task.title}>
+                            <p className="truncate text-sm font-medium text-[color:var(--text)]" title={task.title}>
                               {task.title}
                             </p>
                             <p className="mt-0.5 text-xs text-[color:var(--muted)]">
@@ -147,16 +142,16 @@ export function PersonalDashboard({
                 )}
                 {upcomingEvents.length > 0 && (
                   <div>
-                    <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-[color:var(--muted)]">Upcoming events</p>
-                    <div className="space-y-2">
+                    <p className="eyebrow mb-1.5">Events</p>
+                    <div className="-mx-2">
                       {upcomingEvents.slice(0, 5).map((event) => (
                         <div
                           key={event.id}
-                          className="flex items-center gap-3 rounded-xl bg-[color:var(--surface-med)] border border-[color:var(--border)] px-4 py-3"
+                          className="flex items-center gap-3 rounded-[10px] px-2 py-2"
                         >
-                          <Clock className="h-4 w-4 shrink-0 text-[color:var(--accent)]" />
+                          <Clock className="h-4 w-4 shrink-0 text-[color:var(--muted)]" />
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-semibold text-[color:var(--text)]" title={event.title}>{event.title}</p>
+                            <p className="truncate text-sm font-medium text-[color:var(--text)]" title={event.title}>{event.title}</p>
                             <p className="mt-0.5 text-xs text-[color:var(--muted)]">
                               {format(new Date(event.startTime), 'EEE, MMM d · h:mm a')}
                             </p>
@@ -168,8 +163,8 @@ export function PersonalDashboard({
                 )}
               </div>
             ) : (
-              <div className="py-8 text-center text-sm text-[color:var(--muted)]">
-                Nothing coming up. Tasks with a due date and calendar events will show here.
+              <div className="py-6 text-center text-[13px] text-[color:var(--muted)]">
+                Nothing coming up. Tasks with a due date and calendar events show here.
               </div>
             )}
           </Card>

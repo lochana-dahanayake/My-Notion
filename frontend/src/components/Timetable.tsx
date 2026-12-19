@@ -45,13 +45,13 @@ const KIND_META = {
   },
   lab: {
     label: 'Lab',
-    badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/20',
+    badge: 'bg-emerald-500/15 text-[color:var(--success-text)] border-emerald-500/20',
     accent: 'bg-emerald-400',
     icon: Beaker,
   },
   tutorial: {
     label: 'Tutorial',
-    badge: 'bg-amber-500/15 text-amber-200 border-amber-500/20',
+    badge: 'bg-amber-500/15 text-[color:var(--warning-text)] border-amber-500/20',
     accent: 'bg-amber-400',
     icon: Users,
   },
@@ -373,7 +373,7 @@ function TimeSlotCard({
     <button
       type="button"
       onClick={onClick}
-      className="group absolute overflow-hidden rounded-[8px] border border-[color:var(--border)]/45 text-left shadow-[0_8px_24px_-18px_rgba(15,23,42,0.9)] transition hover:-translate-y-0.5 hover:border-[color:var(--accent)]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent)]/65 focus-visible:ring-offset-0"
+      className="group absolute overflow-hidden rounded-[8px] border border-[color:var(--border)] text-left shadow-[0_1px_2px_rgba(0,0,0,0.25)] transition-[border-color,box-shadow,filter] duration-150 hover:border-[color:color-mix(in_srgb,var(--text)_22%,transparent)] hover:brightness-110"
       aria-label={`${module?.code ?? module?.title ?? 'Module'} ${kind.label} on ${dayLabel}, ${formatTimeLabel(entry.startTime)} to ${formatTimeLabel(entry.endTime)}`}
       style={{
         top: `${top}px`,
@@ -389,7 +389,7 @@ function TimeSlotCard({
       </div>
 
       <div className={cn('flex h-full min-w-0 flex-col bg-[color:var(--surface-high)]/70 pl-4 gap-2 px-3 py-2')}>
-        <p className={cn('min-w-0 break-words text-[14px] font-semibold leading-tight')} title={module?.code ?? module?.title ?? 'Module'}>
+        <p className={cn('min-w-0 break-words text-[14px] font-semibold leading-tight text-[color:var(--text)]')} title={module?.code ?? module?.title ?? 'Module'}>
           {module?.code ?? module?.title ?? 'Module'}
         </p>
         <div className={cn('inline-flex w-fit items-center gap-1.5 rounded-full border px-2 py-0.5 font-medium leading-tight text-[14px]', kind.badge)}>
@@ -429,7 +429,7 @@ function TimeAxis() {
         return (
           <div
             key={label.top}
-            className="absolute right-0 flex w-full items-center justify-end pr-1.5 text-[12px] font-semibold tabular-nums leading-none text-[color:var(--text)]/90"
+            className="absolute right-0 flex w-full items-center justify-end pr-1.5 text-[12px] font-medium tabular-nums leading-none text-[color:var(--muted)]"
             style={{ top: `${adjustedTop}px` }}
           >
             {label.label}
@@ -636,7 +636,7 @@ export default function Timetable({ modules, entries, onAddEntry, onUpdateEntry,
     <div className="w-full min-w-0 space-y-3">
       <div>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-3xl font-semibold tracking-tight text-[color:var(--text)]">Timetable</h1>
+          <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.025em] text-[color:var(--text)] sm:text-[28px]">Timetable</h1>
           <div className="flex items-center gap-2">
             {/* density options removed - always using comfortable spacing */}
 
@@ -645,7 +645,7 @@ export default function Timetable({ modules, entries, onAddEntry, onUpdateEntry,
                 type="button"
                 onClick={() => setShowAlignmentGuides((current) => !current)}
                 className={cn(
-                  'rounded-full border px-3 py-1.5 text-[11px] font-semibold transition max-md:hidden',
+                  'rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors max-md:hidden',
                   showAlignmentGuides
                     ? 'border-[color:var(--accent)]/50 bg-[color:var(--accent)]/10 text-[color:var(--text)]'
                     : 'border-[color:var(--border)] bg-[color:var(--surface-med)] text-[color:var(--muted)] hover:text-[color:var(--text)]'
@@ -660,7 +660,7 @@ export default function Timetable({ modules, entries, onAddEntry, onUpdateEntry,
         <div className="mt-2 flex flex-wrap items-center gap-2 md:hidden" role="tablist" aria-label="Select timetable day window">
           <button
             type="button"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[color:var(--border)] bg-[color:var(--surface-med)] text-[color:var(--muted)] transition hover:text-[color:var(--text)]"
+            className="icon-btn h-8 w-8 rounded-lg border border-[color:var(--border)] bg-[color:var(--surface-low)] text-[color:var(--muted)] hover:text-[color:var(--text)]"
             onClick={() => shiftDayWindow(-1)}
             aria-label="Previous day"
           >
@@ -676,10 +676,10 @@ export default function Timetable({ modules, entries, onAddEntry, onUpdateEntry,
                 role="tab"
                 aria-selected={isActive}
                 className={cn(
-                  'rounded-full border px-3 py-1.5 text-[11px] font-semibold transition',
+                  'h-8 rounded-lg border px-2.5 text-xs font-medium transition-colors',
                   isActive
-                    ? 'border-[color:var(--accent)]/45 bg-[color:var(--accent)]/12 text-[color:var(--text)]'
-                    : 'border-[color:var(--border)] bg-[color:var(--surface-med)] text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                    ? 'border-[color:var(--border)] bg-[color:var(--surface-high)] text-[color:var(--text)]'
+                    : 'border-transparent text-[color:var(--muted)] hover:text-[color:var(--text)]'
                 )}
                 onClick={() => setActiveDay(day.value)}
                 onKeyDown={(event) => {
@@ -700,7 +700,7 @@ export default function Timetable({ modules, entries, onAddEntry, onUpdateEntry,
 
           <button
             type="button"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[color:var(--border)] bg-[color:var(--surface-med)] text-[color:var(--muted)] transition hover:text-[color:var(--text)]"
+            className="icon-btn h-8 w-8 rounded-lg border border-[color:var(--border)] bg-[color:var(--surface-low)] text-[color:var(--muted)] hover:text-[color:var(--text)]"
             onClick={() => shiftDayWindow(1)}
             aria-label="Next day"
           >
@@ -726,7 +726,7 @@ export default function Timetable({ modules, entries, onAddEntry, onUpdateEntry,
                   key={entry.id}
                   type="button"
                   onClick={() => openEdit(entry)}
-                  className="w-full flex items-stretch gap-3 text-left overflow-hidden rounded-[16px] border border-[color:var(--border)]/45 bg-[color:var(--surface-high)]/70 shadow-[0_8px_24px_-18px_rgba(15,23,42,0.9)] transition hover:-translate-y-0.5 hover:border-[color:var(--accent)]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent)]/65"
+                  className="pressable flex w-full items-stretch gap-3 overflow-hidden rounded-xl border border-[color:var(--border)] bg-[color:var(--surface-low)] text-left"
                 >
                   <div className={cn("w-1.5 shrink-0", kind.accent)} />
                   <div className="flex flex-1 items-center gap-3 py-3 pr-3">
@@ -751,7 +751,7 @@ export default function Timetable({ modules, entries, onAddEntry, onUpdateEntry,
             <button
               type="button"
               onClick={() => openAdd(activeDay)}
-              className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-[color:var(--border)]/60 bg-transparent py-4 text-[14px] font-semibold text-[color:var(--muted)] transition hover:border-[color:var(--accent)]/50 hover:text-[color:var(--text)]"
+              className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[color:var(--border)] bg-transparent py-3.5 text-sm font-medium text-[color:var(--muted)] transition-colors hover:text-[color:var(--text)]"
             >
               <Plus className="h-4 w-4" />
               Add another class
@@ -763,19 +763,19 @@ export default function Timetable({ modules, entries, onAddEntry, onUpdateEntry,
             <button
               type="button"
               onClick={() => openAdd(activeDay)}
-              className="mt-4 inline-flex items-center gap-2 rounded-full border border-[color:var(--border)] bg-[color:var(--surface-high)] px-5 py-2 text-[13px] font-semibold text-[color:var(--text)] transition hover:bg-white/10"
+              className="btn-secondary mt-4 h-9 px-4 text-[13px]"
             >
               <Plus className="h-4 w-4" />
-              Add Class
+              Add class
             </button>
           </div>
         )}
       </div>
 
       {/* Desktop Grid View */}
-      <div className="hidden md:block rounded-3xl border border-[color:var(--border)] bg-[color:var(--surface-low)] p-2 sm:p-3">
+      <div className="hidden md:block rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface-low)] p-2 sm:p-3">
         {/* Removed inner scroll so the whole page scrolls naturally */}
-        <div className="overflow-x-auto overflow-y-hidden rounded-2xl" role="region" aria-label="Weekly timetable grid">
+        <div className="overflow-x-auto overflow-y-hidden rounded-xl" role="region" aria-label="Weekly timetable grid">
           <div className="flex min-w-max">
             <div
               className="sticky left-0 z-30 shrink-0 bg-[color:var(--surface-low)]"
@@ -786,7 +786,7 @@ export default function Timetable({ modules, entries, onAddEntry, onUpdateEntry,
                  <TimeAxis />
                  {isNowInGridRange ? (
                    <div className="pointer-events-none absolute right-0 z-20 flex items-center" aria-hidden style={{ top: `${clamp(getGridTopFromMinutes(nowMinutes), 0, GRID_HEIGHT - 1)}px`, transform: 'translateY(-50%)' }}>
-                     <div className="h-2 w-2 rounded-full bg-[color:var(--accent)] shadow-[0_0_12px_rgba(99,102,241,0.6)]" />
+                     <div className="h-2 w-2 rounded-full bg-[color:var(--accent)] ring-2 ring-[color:var(--surface-low)]" />
                    </div>
                  ) : null}
                </div>
@@ -810,14 +810,14 @@ export default function Timetable({ modules, entries, onAddEntry, onUpdateEntry,
                   >
                     <div className={cn('sticky top-0 z-20 flex h-[44px] items-center justify-between border-b border-[color:var(--border)] bg-[color:var(--surface-low)]/95 px-3 backdrop-blur-sm', day.value === todayDayOfWeek && 'border-b-[color:var(--accent)]/10') }>
                       <div className="min-w-0">
-                        <p className={cn('text-[10px] font-bold uppercase tracking-[0.2em] text-[color:var(--muted)]', day.value === todayDayOfWeek ? 'text-[color:var(--accent)]' : '')}>
+                        <p className={cn('text-[11px] font-semibold uppercase tracking-[0.06em] text-[color:var(--muted)]', day.value === todayDayOfWeek ? 'text-[color:var(--accent)]' : '')}>
                           {day.label}
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={() => openAdd(day.value)}
-                        className="inline-flex h-8 shrink-0 items-center justify-center rounded-full border border-dashed border-[color:var(--border)]/45 bg-transparent px-3 text-[11px] font-semibold text-[color:var(--muted)] transition hover:border-[color:var(--accent)]/35 hover:text-[color:var(--text)]"
+                        className="icon-btn h-7 w-7 shrink-0 rounded-md text-[color:var(--muted)] hover:bg-[color:color-mix(in_srgb,var(--text)_8%,transparent)] hover:text-[color:var(--text)]"
                         aria-label={`Add slot for ${dayLabel}`}
                       >
                         <Plus className="h-3.5 w-3.5" />
@@ -878,7 +878,7 @@ export default function Timetable({ modules, entries, onAddEntry, onUpdateEntry,
                       ) : null}
 
                       {positionedEntries.length === 0 ? (
-                        <div className="absolute inset-0 flex items-start justify-center px-3 pt-4 text-center text-xs text-[color:var(--muted)]">
+                        <div className="absolute inset-0 flex items-start justify-center px-3 pt-4 text-center text-xs text-[color:var(--muted)] opacity-50">
                           No classes yet.
                         </div>
                       ) : null}
@@ -921,12 +921,12 @@ export default function Timetable({ modules, entries, onAddEntry, onUpdateEntry,
       >
         <div className="space-y-4">
           {modules.length === 0 ? (
-            <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
+            <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-sm text-[color:var(--warning-text)]">
               You have no modules yet. Create one on the Academic page first, then add its classes here.
             </div>
           ) : null}
           {addError ? (
-            <div className="rounded-xl border border-rose-400/35 bg-rose-500/10 px-3 py-2 text-sm text-rose-100" role="alert" aria-live="assertive">
+            <div className="rounded-xl border border-rose-400/35 bg-rose-500/10 px-3 py-2 text-sm text-[color:var(--danger-text)]" role="alert" aria-live="assertive">
               {addError}
             </div>
           ) : null}
@@ -942,7 +942,7 @@ export default function Timetable({ modules, entries, onAddEntry, onUpdateEntry,
           </label>
 
           <div className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface-med)] p-3">
-            <p className="text-[10px] uppercase tracking-[0.2em] text-[color:var(--muted)]">Selected day</p>
+            <p className="text-[11px] uppercase tracking-[0.06em] text-[color:var(--muted)]">Selected day</p>
             <p className="mt-1 text-sm font-semibold text-[color:var(--text)]">{formatDayLabel(draft.dayOfWeek)}</p>
           </div>
 
@@ -997,7 +997,7 @@ export default function Timetable({ modules, entries, onAddEntry, onUpdateEntry,
       >
         <div className="space-y-4">
           {editError ? (
-            <div className="rounded-xl border border-rose-400/35 bg-rose-500/10 px-3 py-2 text-sm text-rose-100" role="alert" aria-live="assertive">
+            <div className="rounded-xl border border-rose-400/35 bg-rose-500/10 px-3 py-2 text-sm text-[color:var(--danger-text)]" role="alert" aria-live="assertive">
               {editError}
             </div>
           ) : null}

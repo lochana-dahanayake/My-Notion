@@ -6,6 +6,7 @@ import { TaskList } from './TaskList';
 
 // Import UI primitives
 import { Card } from './ui/Card';
+import { StatCard } from './ui/StatCard';
 import { Button } from './ui/Button';
 import { Input } from './ui/Input';
 import { Dropdown } from './ui/Dropdown';
@@ -110,7 +111,7 @@ export function AcademicOverview({
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:flex-nowrap">
             <Button
               variant="primary"
-              size="sm"
+              size="md"
               onClick={() => setIsAdding(true)}
               leftIcon={<Plus className="h-4 w-4" />}
             >
@@ -130,30 +131,24 @@ export function AcademicOverview({
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(19rem,0.82fr)] xl:items-start">
         <div className="space-y-4 min-w-0">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-3 gap-3">
             {[
               { label: 'Modules', value: modules.length, icon: BookOpen },
               { label: 'Files', value: totalFiles, icon: FileText },
               { label: 'Chats', value: totalChats, icon: MessageSquare },
             ].map((stat) => (
-              <Card key={stat.label} spotlight={true} className="card-pad bg-[color:var(--surface-low)]">
-                <div className="flex items-center justify-between">
-                  <p className="text-[10px] uppercase tracking-[0.24em] text-[color:var(--muted)] font-semibold">{stat.label}</p>
-                  <stat.icon className="h-4.5 w-4.5 text-[color:var(--accent)]" />
-                </div>
-                <p className="mt-2 text-2xl font-bold font-heading text-[color:var(--text)] sm:text-[2rem]">{stat.value}</p>
-              </Card>
+              <StatCard key={stat.label} label={stat.label} value={stat.value} icon={stat.icon} />
             ))}
           </div>
 
           <div className="flex items-center justify-between gap-3">
             <div>
-              <h2 className="text-lg font-bold font-heading text-[color:var(--text)]">Modules</h2>
-              <p className="text-sm text-[color:var(--muted)] mt-0.5">Open a module for its files, study chat and tasks.</p>
+              <h2 className="text-base font-semibold text-[color:var(--text)]">Modules</h2>
+              <p className="mt-0.5 text-[13px] text-[color:var(--muted)]">Open a module for its files, study chat and tasks.</p>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
             {sortedModules.map((module) => (
               <Card
                 key={module.id}
@@ -169,14 +164,14 @@ export function AcademicOverview({
                     onOpenModule(module.id);
                   }
                 }}
-                className="card-pad text-left bg-[color:var(--surface-low)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent)]/50"
+                className="group px-4 py-4 text-left bg-[color:var(--surface-low)] sm:px-5"
               >
-                <div className="mb-3 flex items-start justify-between gap-4">
-                  <div className={cn('rounded-xl p-2.5', getBadgeColors(module.color))}>
-                    <BookOpen className="h-5 w-5" />
+                <div className="mb-4 flex items-start justify-between gap-4">
+                  <div className={cn('rounded-[10px] p-2', getBadgeColors(module.color))}>
+                    <BookOpen className="h-[18px] w-[18px]" />
                   </div>
-                  <div className="ml-auto flex items-center gap-2">
-                    <span className="rounded-full border border-[color:var(--border)] bg-[color:var(--surface-med)] px-2.5 py-0.5 text-[10px] uppercase tracking-[0.15em] text-[color:var(--muted)] font-mono">
+                  <div className="ml-auto flex items-center gap-0.5">
+                    <span className="mr-1.5 rounded-md border border-[color:var(--border)] bg-[color:var(--surface-med)] px-1.5 py-0.5 font-mono text-[11px] text-[color:var(--muted)]">
                       {module.code}
                     </span>
                     <button
@@ -188,10 +183,10 @@ export function AcademicOverview({
                         setEditCode(module.code);
                         setEditColor(module.color || 'blue');
                       }}
-                      className="p-1 rounded-md text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--surface-med)]"
+                      className="icon-btn h-7 w-7 rounded-md text-[color:var(--muted)] hover:bg-[color:var(--surface-med)] hover:text-[color:var(--text)] [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100"
                       aria-label={`Edit ${module.title}`}
                     >
-                      <Pencil className="h-4 w-4" />
+                      <Pencil className="h-3.5 w-3.5" />
                     </button>
                     <button
                       type="button"
@@ -201,26 +196,26 @@ export function AcademicOverview({
                           onRemoveModule && onRemoveModule(module.id);
                         }
                       }}
-                      className="p-1 rounded-md text-[color:var(--muted)] hover:text-red-400 hover:bg-[color:var(--surface-med)]"
+                      className="icon-btn h-7 w-7 rounded-md text-[color:var(--muted)] hover:bg-rose-500/10 hover:text-[color:var(--danger-text)] [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100"
                       aria-label={`Delete ${module.title}`}
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </div>
-                <h3 className="text-base font-bold font-heading text-[color:var(--text)] line-clamp-1 group-hover:text-[color:var(--accent)] transition-all duration-150 ease">
+                <h3 className="line-clamp-1 text-[15px] font-semibold text-[color:var(--text)]">
                   {module.title}
                 </h3>
-                <div className="mt-4 pt-3 border-t border-[color:var(--border)] flex items-center justify-between text-[11px] text-[color:var(--muted)]">
-                  <span className="inline-flex items-center gap-1.5"><FileText className="h-3.5 w-3.5" /> {module.files.length}</span>
-                  <span className="inline-flex items-center gap-1.5"><MessageSquare className="h-3.5 w-3.5" /> {Math.floor((module.chatHistory || []).length / 2)}</span>
+                <div className="mt-1 flex items-center gap-3 text-xs text-[color:var(--muted)] tabular-nums">
+                  <span className="inline-flex items-center gap-1"><FileText className="h-3.5 w-3.5" /> {module.files.length} {module.files.length === 1 ? 'file' : 'files'}</span>
+                  <span className="inline-flex items-center gap-1"><MessageSquare className="h-3.5 w-3.5" /> {Math.floor((module.chatHistory || []).length / 2)} {Math.floor((module.chatHistory || []).length / 2) === 1 ? 'chat' : 'chats'}</span>
                 </div>
               </Card>
             ))}
             {sortedModules.length === 0 && (
-              <div className="col-span-full rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface-med)]/35 px-5 py-12 text-center">
-                <p className="text-sm font-semibold text-[color:var(--text)]">No active modules yet.</p>
-                <p className="mx-auto mt-1.5 max-w-md text-sm text-[color:var(--muted)]">
+              <div className="col-span-full rounded-2xl border border-dashed border-[color:var(--border)] px-5 py-12 text-center">
+                <p className="text-[15px] font-medium text-[color:var(--text)]">No modules yet</p>
+                <p className="mx-auto mt-1 max-w-md text-[13px] text-[color:var(--muted)]">
                   Create your first module to unlock timetable slots, study files, and AI context.
                 </p>
                 <Button
@@ -238,7 +233,7 @@ export function AcademicOverview({
         </div>
 
         <div className="space-y-4 min-w-0 xl:sticky xl:top-4">
-          <Card spotlight={false} className="card-pad bg-[color:var(--surface-low)]">
+          <Card className="card-pad bg-[color:var(--surface-low)]">
             <TaskList
               tasks={academicTasks}
               onToggleTask={onToggleTask}
@@ -279,7 +274,7 @@ export function AcademicOverview({
       >
         <form onSubmit={handleAddSubmit} className="space-y-4">
           <div>
-            <label className="mb-1.5 block text-xs font-semibold text-[color:var(--muted)] uppercase tracking-wider">Module Title</label>
+            <label className="mb-1.5 block text-[13px] font-medium text-[color:var(--muted)]">Title</label>
             <Input
               required
               autoFocus
@@ -289,7 +284,7 @@ export function AcademicOverview({
             />
           </div>
           <div>
-            <label className="mb-1.5 block text-xs font-semibold text-[color:var(--muted)] uppercase tracking-wider">Module Code</label>
+            <label className="mb-1.5 block text-[13px] font-medium text-[color:var(--muted)]">Code</label>
             <Input
               required
               value={newCode}
@@ -298,7 +293,7 @@ export function AcademicOverview({
             />
           </div>
           <div>
-            <label className="mb-2 block text-xs font-semibold text-[color:var(--muted)] uppercase tracking-wider">Theme Color</label>
+            <label className="mb-2 block text-[13px] font-medium text-[color:var(--muted)]">Color</label>
             <div className="flex flex-wrap gap-2">
               {(['blue', 'amber', 'emerald', 'purple', 'rose'] as Module['color'][]).map((color) => (
                 <button
@@ -306,9 +301,9 @@ export function AcademicOverview({
                   type="button"
                   onClick={() => setNewColor(color)}
                   className={cn(
-                    'inline-flex items-center h-9 rounded-full px-4 text-xs font-semibold transition-all duration-150 ease border',
+                    'pressable inline-flex h-8 items-center rounded-lg border px-3 text-xs font-medium transition-colors duration-150',
                     newColor === color
-                      ? 'bg-[color:var(--accent)] border-[color:var(--accent)] text-[color:var(--on-accent)] shadow-sm'
+                      ? 'border-[color:color-mix(in_srgb,var(--text)_35%,transparent)] bg-[color:var(--surface-high)] text-[color:var(--text)]'
                       : 'bg-[color:var(--surface-low)] border-[color:var(--border)] text-[color:var(--muted)] hover:text-[color:var(--text)]'
                   )}
                 >
@@ -324,7 +319,7 @@ export function AcademicOverview({
               Cancel
             </Button>
             <Button type="submit" variant="primary" className="flex-1">
-              Create Space
+              Create module
             </Button>
           </div>
         </form>
@@ -351,15 +346,15 @@ export function AcademicOverview({
           className="space-y-4"
         >
           <div>
-            <label className="mb-1.5 block text-xs font-semibold text-[color:var(--muted)] uppercase tracking-wider">Module Title</label>
+            <label className="mb-1.5 block text-[13px] font-medium text-[color:var(--muted)]">Title</label>
             <Input required autoFocus value={editTitle} onChange={(e) => setEditTitle(e.target.value)} placeholder="Artificial Intelligence" />
           </div>
           <div>
-            <label className="mb-1.5 block text-xs font-semibold text-[color:var(--muted)] uppercase tracking-wider">Module Code</label>
+            <label className="mb-1.5 block text-[13px] font-medium text-[color:var(--muted)]">Code</label>
             <Input required value={editCode} onChange={(e) => setEditCode(e.target.value)} placeholder="CS-301" />
           </div>
           <div>
-            <label className="mb-2 block text-xs font-semibold text-[color:var(--muted)] uppercase tracking-wider">Theme Color</label>
+            <label className="mb-2 block text-[13px] font-medium text-[color:var(--muted)]">Color</label>
             <div className="flex flex-wrap gap-2">
               {(['blue', 'amber', 'emerald', 'purple', 'rose'] as Module['color'][]).map((color) => (
                 <button
@@ -367,9 +362,9 @@ export function AcademicOverview({
                   type="button"
                   onClick={() => setEditColor(color)}
                   className={cn(
-                    'inline-flex items-center h-9 rounded-full px-4 text-xs font-semibold transition-all duration-150 ease border',
+                    'pressable inline-flex h-8 items-center rounded-lg border px-3 text-xs font-medium transition-colors duration-150',
                     editColor === color
-                      ? 'bg-[color:var(--accent)] border-[color:var(--accent)] text-[color:var(--on-accent)] shadow-sm'
+                      ? 'border-[color:color-mix(in_srgb,var(--text)_35%,transparent)] bg-[color:var(--surface-high)] text-[color:var(--text)]'
                       : 'bg-[color:var(--surface-low)] border-[color:var(--border)] text-[color:var(--muted)] hover:text-[color:var(--text)]'
                   )}
                 >

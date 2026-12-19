@@ -12,8 +12,8 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
       <input
         type={type}
         className={cn(
-          'flex h-11 w-full rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface-low)] px-4 py-2.5 text-sm text-[color:var(--text)] transition-all duration-150 ease placeholder:text-[color:var(--muted)] hover:border-[color:var(--border-focus)]/30 focus:border-[color:var(--border-focus)] focus:ring-2 focus:ring-[color:var(--accent)]/15 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50',
-          error ? 'border-rose-500 focus:ring-rose-500/20 focus:border-rose-500' : '',
+          'flex h-10 w-full px-3.5 py-2 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--surface-low)] text-sm text-[color:var(--text)] shadow-[inset_0_1px_2px_rgba(0,0,0,0.12)] transition-[border-color,box-shadow,background-color] duration-150 ease-out placeholder:text-[color:color-mix(in_srgb,var(--muted)_75%,transparent)] hover:border-[color:color-mix(in_srgb,var(--text)_16%,transparent)] focus:border-[color:var(--accent)] focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--accent)_18%,transparent)] focus:outline-none focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
+          error ? 'border-rose-500/70 focus:border-rose-500 focus:shadow-[0_0_0_3px_rgba(244,63,94,0.18)]' : '',
           className
         )}
         ref={ref}
@@ -34,8 +34,8 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
     return (
       <textarea
         className={cn(
-          'flex min-h-[96px] w-full rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface-low)] px-4 py-3 text-sm text-[color:var(--text)] transition-all duration-150 ease placeholder:text-[color:var(--muted)] hover:border-[color:var(--border-focus)]/30 focus:border-[color:var(--border-focus)] focus:ring-2 focus:ring-[color:var(--accent)]/15 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 resize-y',
-          error ? 'border-rose-500 focus:ring-rose-500/20 focus:border-rose-500' : '',
+          'flex min-h-[96px] w-full resize-y px-3.5 py-2.5 leading-relaxed rounded-[10px] border border-[color:var(--border)] bg-[color:var(--surface-low)] text-sm text-[color:var(--text)] shadow-[inset_0_1px_2px_rgba(0,0,0,0.12)] transition-[border-color,box-shadow,background-color] duration-150 ease-out placeholder:text-[color:color-mix(in_srgb,var(--muted)_75%,transparent)] hover:border-[color:color-mix(in_srgb,var(--text)_16%,transparent)] focus:border-[color:var(--accent)] focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--accent)_18%,transparent)] focus:outline-none focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
+          error ? 'border-rose-500/70 focus:border-rose-500 focus:shadow-[0_0_0_3px_rgba(244,63,94,0.18)]' : '',
           className
         )}
         ref={ref}
@@ -79,8 +79,8 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
         `}</style>
         <select
           className={cn(
-            'flex h-11 w-full appearance-none rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface-low)] px-4 py-2.5 pr-10 text-sm text-[color:var(--text)] transition-all duration-150 ease hover:border-[color:var(--border-focus)]/30 focus:border-[color:var(--border-focus)] focus:ring-2 focus:ring-[color:var(--accent)]/15 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer',
-            error ? 'border-rose-500 focus:ring-rose-500/20 focus:border-rose-500' : '',
+            'flex h-10 w-full cursor-pointer appearance-none px-3.5 py-2 pr-10 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--surface-low)] text-sm text-[color:var(--text)] shadow-[inset_0_1px_2px_rgba(0,0,0,0.12)] transition-[border-color,box-shadow,background-color] duration-150 ease-out placeholder:text-[color:color-mix(in_srgb,var(--muted)_75%,transparent)] hover:border-[color:color-mix(in_srgb,var(--text)_16%,transparent)] focus:border-[color:var(--accent)] focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--accent)_18%,transparent)] focus:outline-none focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
+            error ? 'border-rose-500/70 focus:border-rose-500 focus:shadow-[0_0_0_3px_rgba(244,63,94,0.18)]' : '',
             className
           )}
           ref={ref}

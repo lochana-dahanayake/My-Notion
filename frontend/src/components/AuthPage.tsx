@@ -77,22 +77,22 @@ function AuthShell({ children, onBack }: { children: ReactNode; onBack?: () => v
 
       <div className="relative z-10 flex min-h-[100dvh] items-center justify-center px-4 py-10">
         <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-          className="w-full max-w-[420px] rounded-3xl border border-[color:var(--border)] bg-[color:var(--surface-med)]/90 p-6 shadow-[0_24px_60px_rgba(0,0,0,0.45)] backdrop-blur-md sm:p-8"
+          initial={{ opacity: 0, y: 8, scale: 0.99 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }}
+          className="w-full max-w-[400px] rounded-[20px] border border-[color:var(--border)] bg-[color:var(--surface-med)]/92 p-6 shadow-[0_32px_80px_-20px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.05)] backdrop-blur-xl sm:p-7"
         >
           {onBack && (
             <button
               type="button"
               onClick={onBack}
-              className="mb-4 inline-flex items-center gap-1.5 text-xs text-[color:var(--muted)] transition-colors hover:text-[color:var(--text)]"
+              className="-ml-1.5 mb-4 inline-flex h-7 items-center gap-1.5 rounded-md px-1.5 text-xs text-[color:var(--muted)] transition-colors hover:bg-[color:color-mix(in_srgb,var(--text)_6%,transparent)] hover:text-[color:var(--text)]"
             >
               <ArrowLeft className="h-3.5 w-3.5" /> Back
             </button>
           )}
           {children}
-          <p className="mt-5 flex items-center justify-center gap-1.5 text-[11px] text-[color:var(--muted)]">
+          <p className="mt-6 flex items-center justify-center gap-1.5 text-xs text-[color:var(--muted)] opacity-80">
             <Lock className="h-3 w-3" /> Only you can see your workspace.
           </p>
         </motion.div>
@@ -116,12 +116,12 @@ function Field({
 }) {
   return (
     <div>
-      <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-medium text-[color:var(--muted)]">
+      <div className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-[color:var(--muted)]">
         <label htmlFor={id}>{label}</label>
         {action}
       </div>
       {children}
-      {hint && <div className="mt-1.5 text-[11px] leading-relaxed">{hint}</div>}
+      {hint && <div className="mt-1.5 text-xs leading-relaxed">{hint}</div>}
     </div>
   );
 }
@@ -177,7 +177,7 @@ function PasswordInput({
 
 function ErrorAlert({ children }: { children: ReactNode }) {
   return (
-    <p role="alert" className="rounded-2xl border border-rose-500/25 bg-rose-500/10 px-3.5 py-2.5 text-xs leading-relaxed text-rose-300">
+    <p role="alert" className="rounded-[10px] border border-rose-500/25 bg-rose-500/10 px-3 py-2.5 text-[13px] leading-relaxed text-[color:var(--danger-text)]">
       {children}
     </p>
   );
@@ -210,7 +210,7 @@ function NewPasswordFields({ state, labels }: { state: ReturnType<typeof useNewP
         id={passwordId}
         label={labels[0]}
         hint={
-          <span id={lengthId} className={state.tooShort ? 'text-rose-300' : 'text-[color:var(--muted)]'}>
+          <span id={lengthId} className={state.tooShort ? 'text-[color:var(--danger-text)]' : 'text-[color:var(--muted)]'}>
             At least {MIN_PASSWORD} characters.
           </span>
         }
@@ -232,11 +232,11 @@ function NewPasswordFields({ state, labels }: { state: ReturnType<typeof useNewP
         label={labels[1]}
         hint={
           state.mismatch ? (
-            <span id={matchId} className="text-rose-300">
+            <span id={matchId} className="text-[color:var(--danger-text)]">
               Passwords don't match.
             </span>
           ) : state.confirm && state.confirm === state.password ? (
-            <span id={matchId} className="inline-flex items-center gap-1 text-emerald-300">
+            <span id={matchId} className="inline-flex items-center gap-1 text-[color:var(--success-text)]">
               <CheckCircle2 className="h-3 w-3" /> Passwords match.
             </span>
           ) : undefined
@@ -269,11 +269,11 @@ function EmailField({ email, setEmail, touched, onBlur }: { email: string; setEm
       label="Email"
       hint={
         invalid ? (
-          <span id={hintId} className="text-rose-300">
+          <span id={hintId} className="text-[color:var(--danger-text)]">
             Enter a valid email address, like name@example.com.
           </span>
         ) : suggestion ? (
-          <span id={hintId} className="text-amber-300">
+          <span id={hintId} className="text-[color:var(--warning-text)]">
             Did you mean{' '}
             <button type="button" className="font-semibold underline underline-offset-2" onClick={() => setEmail(suggestion)}>
               {suggestion}
@@ -363,10 +363,10 @@ export function AuthPage({ onBack }: { onBack?: () => void }) {
   if (mode === 'forgot') {
     return (
       <AuthShell onBack={() => switchMode('sign-in')}>
-        <h1 className="font-heading text-2xl font-bold tracking-tight">Reset your password</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Reset your password</h1>
         {resetSentTo ? (
           <div className="mt-5 space-y-4">
-            <div className="flex gap-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3.5 text-sm leading-relaxed text-emerald-200">
+            <div className="flex gap-3 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-3 text-sm leading-relaxed text-[color:var(--success-text)]">
               <MailCheck className="mt-0.5 h-4 w-4 shrink-0" />
               <p>
                 If an account exists for <span className="font-semibold">{resetSentTo}</span>, we've sent it a link to reset your
@@ -406,7 +406,7 @@ export function AuthPage({ onBack }: { onBack?: () => void }) {
 
   return (
     <AuthShell onBack={onBack}>
-      <h1 className="font-heading text-2xl font-bold tracking-tight">
+      <h1 className="text-2xl font-semibold tracking-tight">
         {mode === 'sign-in' ? 'Welcome back' : 'Create your workspace'}
       </h1>
       <p className="mt-1.5 text-sm text-[color:var(--muted)]">
@@ -415,7 +415,7 @@ export function AuthPage({ onBack }: { onBack?: () => void }) {
           : 'Your modules, files and chats are private to your account.'}
       </p>
 
-      <div role="tablist" className="mt-6 grid grid-cols-2 gap-1 rounded-full border border-[color:var(--border)] bg-[color:var(--surface-low)] p-1">
+      <div role="tablist" className="mt-6 grid grid-cols-2 gap-0.5 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--surface-low)] p-[3px]">
         {(['sign-in', 'sign-up'] as const).map((tab) => (
           <button
             key={tab}
@@ -424,9 +424,9 @@ export function AuthPage({ onBack }: { onBack?: () => void }) {
             aria-selected={mode === tab}
             onClick={() => switchMode(tab)}
             className={cn(
-              'rounded-full py-2 text-sm font-medium transition-all duration-150',
+              'h-8 rounded-[7px] text-[13px] font-medium transition-colors duration-150',
               mode === tab
-                ? 'bg-[color:var(--accent)] text-[color:var(--on-accent)] shadow-sm'
+                ? 'border border-[color:var(--border)] bg-[color:var(--surface-high)] text-[color:var(--text)] shadow-[0_1px_2px_rgba(0,0,0,0.2)]'
                 : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
             )}
           >
@@ -511,7 +511,7 @@ export function ResetPasswordPage({ token, onCancel, onDone }: { token: string; 
 
   return (
     <AuthShell onBack={onCancel}>
-      <h1 className="font-heading text-2xl font-bold tracking-tight">Choose a new password</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">Choose a new password</h1>
       <p className="mt-1.5 text-sm text-[color:var(--muted)]">
         After you save it, you'll be signed in here and signed out everywhere else.
       </p>

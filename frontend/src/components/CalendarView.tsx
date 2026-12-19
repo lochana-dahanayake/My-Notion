@@ -158,46 +158,39 @@ export default function CalendarView({
   return (
     <div className="flex min-h-0 flex-col text-[color:var(--text)]">
       <SectionHeader
-        className="mb-2"
+        className="mb-4"
         title="Calendar"
         subtitle="Add events and reminders."
         category="Schedule"
         actions={
-          <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto sm:flex-nowrap">
-            <div className="flex items-center gap-1 rounded-2xl bg-[color:var(--surface-low)] border border-[color:var(--border)] p-1 shrink-0">
-              <Button 
-                variant="ghost" 
-                size="sm" 
-                onClick={() => setCurrentMonth((value) => subMonths(value, 1))} 
-                className="icon-btn"
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
+            <div className="flex h-10 shrink-0 items-center rounded-[10px] border border-[color:var(--border)] bg-[color:var(--surface-low)] p-1">
+              <button
+                type="button"
+                onClick={() => setCurrentMonth((value) => subMonths(value, 1))}
+                className="icon-btn h-8 w-8 rounded-md text-[color:var(--muted)] hover:bg-[color:color-mix(in_srgb,var(--text)_8%,transparent)] hover:text-[color:var(--text)]"
                 aria-label="Previous month"
               >
                 <ChevronLeft className="h-4 w-4" />
-              </Button>
-              <span className="text-xs font-semibold px-2.5 min-w-[90px] text-center font-heading">
-                {format(monthStart, 'MMM yyyy')}
+              </button>
+              <span className="min-w-[96px] px-1 text-center text-sm font-medium tabular-nums text-[color:var(--text)]" aria-live="polite">
+                {format(monthStart, 'MMMM yyyy')}
               </span>
-              <Button 
-                variant="ghost" 
-                size="sm" 
-                onClick={() => setCurrentMonth((value) => addMonths(value, 1))} 
-                className="icon-btn"
+              <button
+                type="button"
+                onClick={() => setCurrentMonth((value) => addMonths(value, 1))}
+                className="icon-btn h-8 w-8 rounded-md text-[color:var(--muted)] hover:bg-[color:color-mix(in_srgb,var(--text)_8%,transparent)] hover:text-[color:var(--text)]"
                 aria-label="Next month"
               >
                 <ChevronRight className="h-4 w-4" />
-              </Button>
+              </button>
             </div>
             {!isSameMonth(currentMonth, new Date()) && (
-              <Button variant="secondary" size="sm" onClick={() => setCurrentMonth(new Date())}>
+              <Button variant="secondary" onClick={() => setCurrentMonth(new Date())}>
                 Today
               </Button>
             )}
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => openCreate(new Date())}
-              leftIcon={<Plus className="h-4 w-4" />}
-            >
+            <Button variant="primary" onClick={() => openCreate(new Date())} leftIcon={<Plus className="h-4 w-4" />}>
               Add event
             </Button>
           </div>
@@ -205,17 +198,16 @@ export default function CalendarView({
       />
 
       <div className="grid min-h-0 gap-4 xl:flex-1 xl:grid-cols-[minmax(0,1.55fr)_minmax(18rem,0.72fr)] xl:items-start">
-        <Card spotlight={false} className="card-pad min-w-0 w-full shrink-0 bg-[color:var(--surface-low)] border border-[color:var(--border)]">
-          <div className="flex flex-col">
-            <div className="grid grid-cols-7 gap-1 sm:gap-1.5 pb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-[color:var(--muted)] text-center border-b border-[color:var(--border)] mb-1.5">
+        <div className="min-w-0 overflow-hidden rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface-low)]">
+          <div className="grid grid-cols-7 border-b border-[color:var(--border)] text-center text-[11px] font-medium text-[color:var(--muted)]">
             {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((label) => (
-              <div key={label} className="py-1">
+              <div key={label} className="py-2">
                 {label}
               </div>
             ))}
-            </div>
+          </div>
 
-            <div className="grid grid-cols-7 gap-1 sm:gap-1.5 min-h-0">
+          <div className="grid grid-cols-7 gap-px bg-[color:var(--border)]">
             {calendarDays.map((date) => {
               const key = format(date, 'yyyy-MM-dd');
               const dayEvents = eventsByDay[key] || [];
@@ -229,17 +221,26 @@ export default function CalendarView({
                   onClick={() => openDay(date)}
                   aria-label={`${format(date, 'EEEE, MMMM d')}${dayEvents.length ? `, ${dayEvents.length} event${dayEvents.length > 1 ? 's' : ''}` : ''}`}
                   className={cn(
-                    'min-h-[55px] sm:min-h-[80px] xl:min-h-[100px] rounded-xl border p-1.5 sm:p-2 text-left transition-all duration-150 ease flex flex-col justify-start hover:bg-[color:var(--surface-high)]/35 focus:outline-none focus:ring-2 focus:ring-[color:var(--accent)]/15',
-                    isCurrentMonth ? 'bg-[color:var(--surface-med)]/30 border-[color:var(--border)]' : 'bg-transparent border-transparent opacity-30 pointer-events-none',
-                    isToday ? 'border-[color:var(--accent)]/45 bg-[color:var(--accent)]/5' : ''
+                    'group flex min-h-[56px] flex-col justify-start bg-[color:var(--surface-low)] p-1.5 text-left transition-colors duration-100 sm:min-h-[84px] sm:p-2 xl:min-h-[104px]',
+                    'hover:bg-[color:color-mix(in_srgb,var(--surface-low)_88%,var(--text))] focus-visible:relative focus-visible:z-10',
+                    !isCurrentMonth && 'pointer-events-none'
                   )}
                 >
-                  <div className="flex items-center justify-between w-full mb-1 sm:mb-1.5">
-                    <span className={cn('text-xs font-bold font-mono', isToday ? 'text-[color:var(--accent)]' : 'text-[color:var(--text)]')}>
+                  <div className="flex w-full items-center justify-between">
+                    <span
+                      className={cn(
+                        'flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-xs tabular-nums',
+                        isToday
+                          ? 'bg-[color:var(--accent)] font-semibold text-[color:var(--on-accent)]'
+                          : isCurrentMonth
+                            ? 'font-medium text-[color:var(--text)]'
+                            : 'text-[color:var(--muted)] opacity-40'
+                      )}
+                    >
                       {format(date, 'd')}
                     </span>
                     {dayEvents.length > 0 && (
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-0.5 sm:hidden">
                         {dayEvents.slice(0, 3).map((event) => (
                           <span key={event.id} className={cn('h-1.5 w-1.5 rounded-full', colorClasses[event.color])} />
                         ))}
@@ -247,8 +248,7 @@ export default function CalendarView({
                     )}
                   </div>
 
-                  {/* Micro list of events inside calendar grid cell */}
-                  <div className="mt-1.5 hidden w-full space-y-1 overflow-hidden sm:block">
+                  <div className="mt-1 hidden w-full space-y-0.5 overflow-hidden sm:block">
                     {dayEvents.slice(0, 2).map((event) => (
                       <div
                         key={event.id}
@@ -256,56 +256,49 @@ export default function CalendarView({
                           ev.stopPropagation();
                           openDetails(event);
                         }}
-                        className="w-full rounded-md bg-[color:var(--surface-high)]/60 px-1.5 py-0.5 text-xs text-[color:var(--text)] truncate font-medium hover:bg-[color:var(--surface-high)] border border-[color:var(--border)] transition-all duration-150 ease cursor-pointer"
+                        className="flex w-full cursor-pointer items-center gap-1.5 truncate rounded-[5px] px-1 py-0.5 text-[11px] text-[color:var(--text)] transition-colors duration-100 hover:bg-[color:color-mix(in_srgb,var(--text)_8%,transparent)]"
                       >
-                        {format(parseISO(event.startTime), 'HH:mm')} {event.title}
+                        <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', colorClasses[event.color])} />
+                        <span className="shrink-0 tabular-nums text-[color:var(--muted)]">{format(parseISO(event.startTime), 'HH:mm')}</span>
+                        <span className="truncate font-medium">{event.title}</span>
                       </div>
                     ))}
-                    {dayEvents.length > 2 && (
-                      <div className="text-xs text-[color:var(--muted)] pl-1">
-                        +{dayEvents.length - 2} more
-                      </div>
-                    )}
+                    {dayEvents.length > 2 && <div className="pl-1 text-[11px] text-[color:var(--muted)]">+{dayEvents.length - 2} more</div>}
                   </div>
                 </button>
               );
             })}
-            </div>
           </div>
-        </Card>
+        </div>
 
-        <div className="space-y-4 min-w-0 w-full shrink-0 xl:flex-[0.72] xl:basis-0 xl:sticky xl:top-3">
-          <div className="flex items-center gap-2 text-base font-bold font-heading text-[color:var(--text)] pl-1 shrink-0">
-            <CalendarIcon className="h-4.5 w-4.5 text-[color:var(--accent)]" /> 
-            Upcoming Schedule
-          </div>
-          <Card spotlight={false} className="card-pad bg-[color:var(--surface-low)]">
-            <div className="space-y-2">
-              {upcoming.length > 0 ? (
-                upcoming.map((event) => (
-                  <button
-                    key={event.id}
-                    type="button"
-                    onClick={() => openDetails(event)}
-                    className="w-full flex items-center justify-between gap-3 rounded-xl bg-[color:var(--surface-med)] border border-[color:var(--border)] px-3.5 py-2.5 text-left transition-all duration-150 ease hover:-translate-y-0.5 hover:border-[color:var(--border-focus)]/35"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-semibold text-[color:var(--text)]">{event.title}</div>
-                      <div className="mt-0.5 flex items-center gap-1 text-xs text-[color:var(--muted)]">
-                        <Clock className="h-3 w-3" />
-                        {format(parseISO(event.startTime), 'MMM d')} · {format(parseISO(event.startTime), 'HH:mm')}
-                      </div>
+        <div className="min-w-0 w-full shrink-0 overflow-hidden rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface-low)] xl:sticky xl:top-3">
+          <h2 className="flex items-center gap-2 border-b border-[color:var(--border)] px-4 py-3 text-sm font-semibold text-[color:var(--text)]">
+            <CalendarIcon className="h-4 w-4 text-[color:var(--muted)]" />
+            Upcoming
+          </h2>
+          <div className="p-1.5">
+            {upcoming.length > 0 ? (
+              upcoming.map((event) => (
+                <button
+                  key={event.id}
+                  type="button"
+                  onClick={() => openDetails(event)}
+                  className="flex w-full items-center gap-3 rounded-[10px] px-2.5 py-2 text-left transition-colors duration-150 hover:bg-[color:color-mix(in_srgb,var(--text)_5%,transparent)]"
+                >
+                  <span className={cn('h-2 w-2 shrink-0 rounded-full', colorClasses[event.color])} />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-medium text-[color:var(--text)]">{event.title}</div>
+                    <div className="mt-0.5 flex items-center gap-1 text-xs tabular-nums text-[color:var(--muted)]">
+                      <Clock className="h-3 w-3" />
+                      {format(parseISO(event.startTime), 'EEE, MMM d')} · {format(parseISO(event.startTime), 'HH:mm')}
                     </div>
-                    <span className={cn('h-2 w-2 shrink-0 rounded-full', colorClasses[event.color])} />
-                  </button>
-                ))
-              ) : (
-                <div className="py-8 text-center text-xs text-[color:var(--muted)]">
-                  No upcoming calendar events.
-                </div>
-              )}
-            </div>
-          </Card>
+                  </div>
+                </button>
+              ))
+            ) : (
+              <div className="px-3 py-6 text-center text-[13px] text-[color:var(--muted)]">No upcoming events.</div>
+            )}
+          </div>
         </div>
 
       </div>
@@ -324,27 +317,25 @@ export default function CalendarView({
               <div
                 key={event.id}
                 onClick={() => openDetails(event)}
-                className="w-full flex items-center justify-between gap-4 rounded-xl bg-[color:var(--surface-low)] border border-[color:var(--border)] px-4 py-3 text-left transition-all duration-150 ease hover:-translate-y-0.5 cursor-pointer"
+                className="group flex w-full cursor-pointer items-center gap-3 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--surface-low)] px-3.5 py-2.5 text-left transition-colors duration-150 hover:bg-[color:color-mix(in_srgb,var(--surface-low)_85%,var(--text))]"
               >
-                <div className="min-w-0">
-                  <div className="truncate font-semibold text-sm text-[color:var(--text)]">{event.title}</div>
-                  <div className="mt-0.5 text-xs text-[color:var(--muted)]">
+                <span className={cn('h-2 w-2 shrink-0 rounded-full', colorClasses[event.color])} />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-medium text-[color:var(--text)]">{event.title}</div>
+                  <div className="mt-0.5 text-xs tabular-nums text-[color:var(--muted)]">
                     {format(parseISO(event.startTime), 'HH:mm')} - {format(parseISO(event.endTime), 'HH:mm')}
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className={cn('h-2 w-2 rounded-full', colorClasses[event.color])} />
-                  <span className="text-xs font-semibold text-[color:var(--accent)] uppercase tracking-wider">Details</span>
-                </div>
+                <ChevronRight className="h-4 w-4 shrink-0 text-[color:var(--muted)] transition-transform duration-150 ease-out group-hover:translate-x-0.5" />
               </div>
             ))
           ) : (
-            <div className="py-8 text-center text-xs text-[color:var(--muted)] rounded-xl border border-[color:var(--border)] bg-[color:var(--surface-med)]/35">
-              No calendar events scheduled on this day.
+            <div className="rounded-[10px] border border-dashed border-[color:var(--border)] py-8 text-center text-[13px] text-[color:var(--muted)]">
+              Nothing scheduled on this day.
             </div>
           )}
 
-          <div className="flex gap-2 pt-4 border-t border-[color:var(--border)]">
+          <div className="flex gap-2 pt-2">
             <Button variant="secondary" onClick={closeModal} className="flex-1">
               Close
             </Button>
@@ -353,7 +344,7 @@ export default function CalendarView({
               onClick={() => modalDate && openCreate(modalDate)}
               className="flex-1"
             >
-              Add Event
+              Add event
             </Button>
           </div>
         </div>
@@ -371,19 +362,19 @@ export default function CalendarView({
           <div className="space-y-4">
             <div className="flex items-center gap-3">
               <span className={cn('h-2.5 w-2.5 rounded-full shrink-0', colorClasses[modalEvent.color])} />
-              <div className="text-sm text-[color:var(--text)] font-semibold font-mono">
+              <div className="text-sm font-medium tabular-nums text-[color:var(--text)]">
                 {format(parseISO(modalEvent.startTime), 'MMM d, yyyy')} · {format(parseISO(modalEvent.startTime), 'HH:mm')} - {format(parseISO(modalEvent.endTime), 'HH:mm')}
               </div>
             </div>
 
             {modalEvent.description && (
-              <div className="whitespace-pre-wrap break-words rounded-2xl bg-[color:var(--surface-low)] border border-[color:var(--border)] p-4 text-sm leading-relaxed text-[color:var(--muted)]">
+              <div className="whitespace-pre-wrap break-words rounded-xl border border-[color:var(--border)] bg-[color:var(--surface-low)] p-3.5 text-sm leading-relaxed text-[color:var(--muted)]">
                 {modalEvent.description}
               </div>
             )}
 
-            <div className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface-low)] p-4 text-sm text-[color:var(--muted)]">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[color:var(--muted)]">Reminder</p>
+            <div className="rounded-xl border border-[color:var(--border)] bg-[color:var(--surface-low)] p-3.5 text-sm text-[color:var(--muted)]">
+              <p className="eyebrow">Reminder</p>
               <p className="mt-1 text-[color:var(--text)]">
                 {modalEvent.reminderMinutes === null || modalEvent.reminderMinutes === undefined
                   ? 'No reminder set.'
@@ -393,7 +384,7 @@ export default function CalendarView({
               </p>
             </div>
 
-            <div className="flex gap-2 pt-4 border-t border-[color:var(--border)]">
+            <div className="flex gap-2 pt-2">
               <Button
                 variant="primary"
                 onClick={() => modalEvent && openEdit(modalEvent)}
@@ -509,7 +500,7 @@ function EventForm({
       noValidate
     >
       <div>
-        <label className="block text-xs font-semibold text-[color:var(--muted)] uppercase tracking-wider mb-1.5">Event Title</label>
+        <label className="block text-[13px] font-medium text-[color:var(--muted)] mb-1.5">Title</label>
         <Input 
           value={title} 
           onChange={(e) => setTitle(e.target.value)} 
@@ -520,48 +511,47 @@ function EventForm({
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-[color:var(--muted)] uppercase tracking-wider mb-1.5">Date</label>
+        <label className="block text-[13px] font-medium text-[color:var(--muted)] mb-1.5">Date</label>
         <Input type="date" value={day} onChange={(e) => setDay(e.target.value)} />
       </div>
 
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className="block text-xs font-semibold text-[color:var(--muted)] uppercase tracking-wider mb-1.5">Start</label>
+          <label className="block text-[13px] font-medium text-[color:var(--muted)] mb-1.5">Start</label>
           <Input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
         </div>
         <div>
-          <label className="block text-xs font-semibold text-[color:var(--muted)] uppercase tracking-wider mb-1.5">End</label>
+          <label className="block text-[13px] font-medium text-[color:var(--muted)] mb-1.5">End</label>
           <Input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
         </div>
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-[color:var(--muted)] uppercase tracking-wider mb-1.5">Color Tag</label>
-        <div className="flex flex-wrap gap-3 px-1 py-2">
+        <label className="block text-[13px] font-medium text-[color:var(--muted)] mb-1.5">Color</label>
+        <div className="flex flex-wrap gap-2.5 p-1.5">
           {(['blue', 'amber', 'purple', 'emerald', 'rose'] as const).map((item) => (
             <button
               key={item}
               type="button"
               onClick={() => setColor(item)}
               className={cn(
-                'h-9 w-9 rounded-full border border-white/10 transition-all duration-150 ease focus:outline-none shrink-0',
-                item === 'blue' ? 'bg-indigo-500 hover:bg-indigo-600' : 
-                item === 'amber' ? 'bg-amber-500 hover:bg-amber-600' : 
-                item === 'purple' ? 'bg-purple-500 hover:bg-purple-600' : 
-                item === 'emerald' ? 'bg-emerald-500 hover:bg-emerald-600' : 
-                'bg-rose-500 hover:bg-rose-600',
-                color === item
-                  ? 'scale-105 opacity-100 shadow-[0_0_0_2px_var(--surface-med),0_0_0_4px_var(--accent)]'
-                  : 'opacity-80 hover:scale-105 hover:opacity-100'
+                'pressable h-7 w-7 shrink-0 rounded-full ring-1 ring-inset ring-white/15 transition-[box-shadow,transform] duration-150',
+                item === 'blue' ? 'bg-indigo-500' :
+                item === 'amber' ? 'bg-amber-500' :
+                item === 'purple' ? 'bg-purple-500' :
+                item === 'emerald' ? 'bg-emerald-500' :
+                'bg-rose-500',
+                color === item && 'shadow-[0_0_0_2px_var(--surface-med),0_0_0_4px_color-mix(in_srgb,var(--text)_70%,transparent)]'
               )}
               aria-label={`Set tag color ${item}`}
+              aria-pressed={color === item}
             />
           ))}
         </div>
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-[color:var(--muted)] uppercase tracking-wider mb-1.5">Reminder</label>
+        <label className="block text-[13px] font-medium text-[color:var(--muted)] mb-1.5">Reminder</label>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto]">
           <Select value={reminderPreset} onChange={(e) => setReminderPreset(e.target.value)}>
             {REMINDER_PRESETS.map((preset) => (
@@ -581,28 +571,28 @@ function EventForm({
             />
           )}
         </div>
-        <p className="mt-2 text-xs text-[color:var(--muted)]">
-          This becomes the reminder notification that appears before the event starts.
+        <p className="mt-1.5 text-xs text-[color:var(--muted)]">
+          You'll get a notification this long before the event starts.
         </p>
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-[color:var(--muted)] uppercase tracking-wider mb-1.5">Description Notes</label>
+        <label className="block text-[13px] font-medium text-[color:var(--muted)] mb-1.5">Notes</label>
         <Textarea
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           rows={3}
-          placeholder="Optional outline or slides chapters..."
+          placeholder="Optional"
         />
       </div>
 
       {formError && (
-        <p role="alert" className="rounded-xl border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+        <p role="alert" className="rounded-[10px] border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-[13px] text-[color:var(--danger-text)]">
           {formError}
         </p>
       )}
 
-      <div className="flex gap-2 pt-4 border-t border-[color:var(--border)]">
+      <div className="flex gap-2 pt-2">
         <Button type="button" variant="secondary" onClick={onCancel} className="flex-1">
           Cancel
         </Button>

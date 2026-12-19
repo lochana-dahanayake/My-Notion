@@ -22,15 +22,13 @@ export function SectionHeader({
   return (
     <div
       className={cn(
-        'mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between',
+        'mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between',
         className
       )}
       {...props}
     >
       <div>
-        <h1
-          className="text-3xl font-bold tracking-tight text-[color:var(--text)]"
-        >
+        <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.025em] text-[color:var(--text)] sm:text-[28px]">
           {title}
         </h1>
       </div>

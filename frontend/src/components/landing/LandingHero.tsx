@@ -38,6 +38,9 @@ export function LandingHero() {
       />
 
       <h1 className="landing-hero-title">My-Notion</h1>
+      <p className="mx-auto mt-4 max-w-[34ch] text-center text-[15px] leading-relaxed text-[color:var(--muted)] sm:text-[17px]">
+        Modules, tasks, calendar and an AI study assistant, in one calm workspace.
+      </p>
     </motion.div>
   );
 }

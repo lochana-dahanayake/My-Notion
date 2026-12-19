@@ -123,19 +123,19 @@ function UserBadge({ user, onSignOut, compact = false }: { user: AuthUser; onSig
   const initial = (user.name.trim()[0] || user.email[0] || '?').toUpperCase();
   return (
     <div className={cn('flex items-center gap-2.5', compact ? 'flex-col' : '')}>
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[color:var(--surface-high)] text-xs font-semibold text-[color:var(--text)]" aria-hidden>
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[color:color-mix(in_srgb,var(--accent)_22%,var(--surface-high))] text-xs font-semibold text-[color:var(--text)] ring-1 ring-inset ring-white/10" aria-hidden>
         {initial}
       </span>
       {!compact && (
         <div className="min-w-0 flex-1 text-left">
-          <p className="truncate text-xs font-semibold text-[color:var(--text)]">{user.name}</p>
-          <p className="truncate text-[10px] text-[color:var(--muted)]">{user.email}</p>
+          <p className="truncate text-[13px] font-medium leading-tight text-[color:var(--text)]">{user.name}</p>
+          <p className="truncate text-[11px] leading-tight text-[color:var(--muted)]">{user.email}</p>
         </div>
       )}
       <button
         type="button"
         onClick={onSignOut}
-        className="shrink-0 rounded-xl p-1.5 text-[color:var(--muted)] transition-colors hover:bg-[color:var(--surface-med)] hover:text-rose-300"
+        className="icon-btn h-8 w-8 shrink-0 rounded-lg text-[color:var(--muted)] hover:bg-rose-500/10 hover:text-[color:var(--danger-text)]"
         aria-label="Sign out"
         title="Sign out"
       >
@@ -859,23 +859,19 @@ function WorkspaceApp({ user, onSignOut }: { user: AuthUser; onSignOut: () => vo
           <div className="flex h-full flex-col">
             <div className="space-y-1 overflow-y-auto flex-1">
               {/* Sidebar toggle buttons */}
-              <div className={cn('flex items-center justify-between pb-2 border-b border-[color:var(--border)]', isSidebarOpen ? '' : 'justify-center')}>
-                {isSidebarOpen && (
-                  <span className="text-xs font-bold uppercase tracking-wider text-[color:var(--muted)] font-heading">
-                    Workspace
-                  </span>
-                )}
+              <div className={cn('mb-2 flex h-8 items-center justify-between', isSidebarOpen ? 'pl-2.5' : 'justify-center')}>
+                {isSidebarOpen && <span className="eyebrow">Workspace</span>}
                 <button
                   onClick={() => setIsSidebarOpen((prev) => !prev)}
-                  className="rounded-xl p-1.5 text-[color:var(--muted)] transition-all duration-150 ease hover:bg-[color:var(--surface-med)] hover:text-[color:var(--text)] focus:outline-none"
+                  className="icon-btn h-7 w-7 rounded-md text-[color:var(--muted)] hover:bg-[color:color-mix(in_srgb,var(--text)_7%,transparent)] hover:text-[color:var(--text)]"
                   aria-label={isSidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
                 >
-                  <ChevronLeft className={cn('h-4 w-4 transition-transform duration-300', !isSidebarOpen ? 'rotate-180' : '')} />
+                  <ChevronLeft className={cn('h-4 w-4 transition-transform duration-200 ease-out', !isSidebarOpen ? 'rotate-180' : '')} />
                 </button>
               </div>
 
               {/* Sidebar Nav Links */}
-              <nav className="space-y-1">
+              <nav className="space-y-0.5">
                 {WORKSPACE_NAV_ITEMS.map((tab) => {
                   const Icon = tab.icon;
                   const isActive = activeTab === tab.id;
@@ -883,17 +879,18 @@ function WorkspaceApp({ user, onSignOut }: { user: AuthUser; onSignOut: () => vo
                     <button
                       key={tab.id}
                       onClick={() => navigateToTab(tab.id)}
+                      aria-current={isActive ? 'page' : undefined}
                       className={cn(
-                        'flex items-center gap-3 rounded-xl transition-all duration-150 ease text-left w-full relative',
-                        isSidebarOpen ? 'px-4 py-3.5 text-base font-medium' : 'justify-center px-0 py-3.5 text-base',
+                        'relative flex h-10 w-full items-center gap-3 rounded-[10px] text-left text-[14.5px] transition-colors duration-150',
+                        isSidebarOpen ? 'px-2.5' : 'justify-center px-0',
                         isActive
-                          ? 'bg-[color:var(--accent)] text-[color:var(--on-accent)] font-semibold shadow-sm'
-                          : 'text-[color:var(--muted)] hover:bg-[color:var(--surface-med)] hover:text-[color:var(--text)]'
+                          ? 'bg-[color:color-mix(in_srgb,var(--accent)_16%,transparent)] font-medium text-[color:var(--text)]'
+                          : 'text-[color:var(--muted)] hover:bg-[color:color-mix(in_srgb,var(--text)_6%,transparent)] hover:text-[color:var(--text)]'
                       )}
                       title={!isSidebarOpen ? tab.label : undefined}
                     >
-                      <Icon className="h-[1.35rem] w-[1.35rem] shrink-0" />
-                      {isSidebarOpen && <span>{tab.label}</span>}
+                      <Icon className={cn('h-[18px] w-[18px] shrink-0', isActive && 'text-[color:var(--accent)]')} strokeWidth={isActive ? 2.1 : 1.8} />
+                      {isSidebarOpen && <span className="truncate">{tab.label}</span>}
                     </button>
                   );
                 })}
@@ -917,7 +914,7 @@ function WorkspaceApp({ user, onSignOut }: { user: AuthUser; onSignOut: () => vo
         >
           <div className="workspace-main-content">
           {(storeError || timetableSyncError) && hasLoaded && (
-            <div role="alert" className="mb-4 flex items-start justify-between gap-3 rounded-2xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
+            <div role="alert" className="mb-4 flex items-start justify-between gap-3 rounded-2xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-sm text-[color:var(--danger-text)]">
               <span>{storeError || timetableSyncError}</span>
               <button
                 type="button"
@@ -925,7 +922,7 @@ function WorkspaceApp({ user, onSignOut }: { user: AuthUser; onSignOut: () => vo
                   clearError();
                   setTimetableSyncError(null);
                 }}
-                className="shrink-0 rounded-lg p-1 text-rose-200/80 hover:bg-rose-500/15 hover:text-rose-100"
+                className="shrink-0 rounded-lg p-1 text-[color:var(--danger-text)]/80 hover:bg-rose-500/15 hover:text-[color:var(--danger-text)]"
                 aria-label="Dismiss"
               >
                 <X className="h-4 w-4" />
@@ -1071,7 +1068,7 @@ function WorkspaceApp({ user, onSignOut }: { user: AuthUser; onSignOut: () => vo
       </div>
       
       {/* Mobile Bottom Navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 z-[60] flex h-16 items-center justify-around border-t border-[color:var(--border)] bg-[color:var(--surface-med)]/85 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_30px_rgba(0,0,0,0.25)] backdrop-blur-md will-change-transform transform-gpu md:hidden">
+      <nav className="fixed bottom-0 left-0 right-0 z-[60] flex h-16 items-center justify-around border-t border-[color:var(--border)] bg-[color:var(--surface-med)]/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
         {WORKSPACE_NAV_ITEMS.filter((tab) => ['home', 'academic', 'personal', 'timetable'].includes(tab.id)).map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -1079,19 +1076,20 @@ function WorkspaceApp({ user, onSignOut }: { user: AuthUser; onSignOut: () => vo
             <button
               key={tab.id}
               onClick={() => navigateToTab(tab.id)}
+              aria-current={isActive ? 'page' : undefined}
               className={cn(
-                'flex flex-col items-center gap-1 rounded-xl px-4 py-1 text-[10px] transition-colors',
-                isActive ? 'text-[color:var(--accent)] font-semibold' : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                'pressable flex min-w-[56px] flex-col items-center gap-1 rounded-xl px-3 py-1 text-[11px] font-medium transition-colors',
+                isActive ? 'text-[color:var(--text)]' : 'text-[color:var(--muted)]'
               )}
             >
-              <Icon className="h-5 w-5" />
+              <Icon className={cn('h-5 w-5', isActive && 'text-[color:var(--accent)]')} strokeWidth={isActive ? 2.1 : 1.8} />
               <span>{tab.label}</span>
             </button>
           );
         })}
         <button
           onClick={() => setIsMobileSidebarOpen(true)}
-          className="flex flex-col items-center gap-1 rounded-xl px-4 py-1 text-[10px] text-[color:var(--muted)] transition-colors hover:text-[color:var(--text)]"
+          className="pressable flex min-w-[56px] flex-col items-center gap-1 rounded-xl px-3 py-1 text-[11px] font-medium text-[color:var(--muted)] transition-colors"
         >
           <Menu className="h-5 w-5" />
           <span>More</span>
@@ -1115,16 +1113,16 @@ function WorkspaceApp({ user, onSignOut }: { user: AuthUser; onSignOut: () => vo
               initial={{ x: '-100%' }}
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
-              transition={{ type: 'tween', duration: 0.3, ease: [0.25, 0.1, 0.25, 1] }}
+              transition={{ type: 'tween', duration: 0.4, ease: [0.32, 0.72, 0, 1] }}
               className="workspace-mobile-drawer fixed z-40 flex flex-col justify-between border border-[color:var(--border)] bg-[color:var(--surface-low)] p-4 shadow-2xl md:hidden"
             >
               <div className="flex flex-col gap-6">
                 {/* Top logo */}
                 <div className="flex items-center justify-between pb-3 border-b border-[color:var(--border)]">
-                  <span className="font-heading tracking-tight font-bold text-[color:var(--text)]">{firstNameOf(user)}'s Workspace</span>
+                  <span className="font-semibold tracking-tight text-[color:var(--text)]">{firstNameOf(user)}'s Workspace</span>
                   <button
                     onClick={() => setIsMobileSidebarOpen(false)}
-                    className="rounded-full p-1.5 text-[color:var(--muted)] transition-all duration-150 ease hover:bg-[color:var(--surface-med)] hover:text-[color:var(--text)]"
+                    className="rounded-full p-1.5 text-[color:var(--muted)] transition duration-150 ease-out hover:bg-[color:var(--surface-med)] hover:text-[color:var(--text)]"
                     aria-label="Close sidebar"
                   >
                     <X className="h-4 w-4" />
@@ -1143,13 +1141,14 @@ function WorkspaceApp({ user, onSignOut }: { user: AuthUser; onSignOut: () => vo
                           setIsMobileSidebarOpen(false);
                         }}
                         className={cn(
-                          'flex items-center gap-3 rounded-xl px-4 py-3.5 text-base font-medium transition-all duration-150 ease text-left w-full',
+                          'flex h-11 w-full items-center gap-3 rounded-[10px] px-3 text-left text-[15px] transition-colors duration-150',
                           isActive
-                            ? 'bg-[color:var(--accent)] text-[color:var(--on-accent)] font-semibold shadow-sm'
-                            : 'text-[color:var(--muted)] hover:bg-[color:var(--surface-med)] hover:text-[color:var(--text)]'
+                            ? 'bg-[color:color-mix(in_srgb,var(--accent)_16%,transparent)] font-medium text-[color:var(--text)]'
+                            : 'text-[color:var(--muted)] hover:bg-[color:color-mix(in_srgb,var(--text)_6%,transparent)] hover:text-[color:var(--text)]'
                         )}
+                        aria-current={isActive ? 'page' : undefined}
                       >
-                        <Icon className="h-4 w-4 shrink-0" />
+                        <Icon className={cn('h-[18px] w-[18px] shrink-0', isActive && 'text-[color:var(--accent)]')} />
                         <span>{tab.label}</span>
                       </button>
                     );

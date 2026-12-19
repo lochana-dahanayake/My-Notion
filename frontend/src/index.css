@@ -1,10 +1,11 @@
-@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap');
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 
 @theme {
-  --font-sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
-  --font-heading: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-heading: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
 }
 
 :root {
@@ -60,6 +61,16 @@
   --workspace-edge-inset: 1rem;
   --workspace-motion-duration: 420ms;
   --workspace-motion-ease: cubic-bezier(0.22, 0.9, 0.3, 1);
+
+  /* Status text that stays readable on dark and light themes */
+  --danger-text: color-mix(in srgb, #f43f5e 72%, var(--text-primary));
+  --success-text: color-mix(in srgb, #10b981 72%, var(--text-primary));
+  --warning-text: color-mix(in srgb, #f59e0b 70%, var(--text-primary));
+
+  /* Motion: strong custom curves (built-in CSS easings are too weak) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   
   /* Module colors - sophisticated low saturation background, distinct border & text */
   --module-blue-bg: rgba(56, 189, 248, 0.08);
@@ -92,10 +103,12 @@ html, body, #root {
 body {
   margin: 0;
   font-family: var(--font-sans);
-  font-size: 16.5px;
-  line-height: 1.6;
+  font-size: 15px;
+  line-height: 1.55;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: "ss01", "cv11";
   background:
     radial-gradient(circle at 50% 0%, var(--glow-top), transparent 50%),
     radial-gradient(circle at 0% 100%, var(--glow-bottom), transparent 40%),
@@ -131,40 +144,21 @@ body {
   scrollbar-width: thin;
 }
 
-/* Modern Spotlight Effect for Cards */
-.spotlight-card {
-  position: relative;
-  background: var(--surface-low);
-  border: 1px solid var(--border);
-  border-radius: 1rem;
-  overflow: visible;
-  transition: transform 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
-  will-change: transform, border-color, background-color;
-  transform: translateZ(0);
-}
-
-.spotlight-card::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(
-    800px circle at var(--mouse-x, 0) var(--mouse-y, 0),
-    var(--spotlight-hover),
-    transparent 40%
-  );
-  z-index: 1;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.15s ease;
-}
-
-.spotlight-card:hover::before {
-  opacity: 1;
-}
-
-.spotlight-card > * {
-  position: relative;
-  z-index: 2;
+@layer components {
+  /* Modern Spotlight Effect for Cards */
+  .spotlight-card {
+    position: relative;
+    background: var(--surface-low);
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    overflow: visible;
+    transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+  }
+  
+  .spotlight-card > * {
+    position: relative;
+    z-index: 2;
+  }
 }
 
 /* Accent text/gradient utilities */
@@ -177,8 +171,48 @@ body {
 /* Theme inputs and typography base styles */
 h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-heading);
-  letter-spacing: -0.02em;
+  letter-spacing: -0.022em;
   font-weight: 600;
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+button,
+[role='button'],
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* One focus ring for everything keyboard-focusable */
+:where(button, a, [role='button'], [role='tab'], input, select, textarea, summary):focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: 2px;
+}
+
+@layer components {
+  /* Press feedback for anything clickable that opts in */
+  .pressable {
+    transition: transform 160ms var(--ease-out);
+  }
+  .pressable:active {
+    transform: scale(0.97);
+  }
+  
+  /* Small uppercase label used above sections and stats */
+  .eyebrow {
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
 }
 
 .prose {
@@ -366,7 +400,7 @@ h1, h2, h3, h4, h5, h6 {
   bottom: var(--workspace-edge-inset);
   width: min(560px, calc(100vw - (var(--workspace-edge-inset) * 2)));
   height: calc(100dvh - (var(--workspace-edge-inset) * 1.25));
-  border-radius: 2rem;
+  border-radius: 1.25rem;
 }
 
 @media (max-width: 767px) {
@@ -377,7 +411,7 @@ h1, h2, h3, h4, h5, h6 {
     bottom: calc(var(--workspace-edge-inset) * 0.75);
     width: auto;
     height: auto;
-    border-radius: 1.75rem;
+    border-radius: 1.25rem;
   }
 }
 
@@ -403,77 +437,84 @@ h1, h2, h3, h4, h5, h6 {
   height: 0;
 }
 
-.card-pad {
-  padding: 0.75rem;
-}
-
-@media (min-width: 640px) {
+@layer components {
   .card-pad {
-    padding: 1.25rem;
+    padding: 0.75rem;
   }
-}
-
-.btn-primary,
-.btn-secondary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  height: 2.5rem;
-  padding: 0 1.25rem;
-  border-radius: 9999px;
-  font-size: 0.875rem;
-  font-weight: 500;
-  transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
-  will-change: transform, opacity, background-color;
-  transform: translateZ(0);
-}
-
-.btn-primary {
-  background: linear-gradient(90deg, var(--accent), var(--accent-2));
-  color: var(--on-accent);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.25);
-}
-
-.btn-primary:hover {
-  filter: brightness(1.1);
-}
-
-.btn-secondary {
-  background: var(--surface-med);
-  color: var(--text);
-  border: 1px solid var(--border);
-}
-
-.btn-secondary:hover {
-  background: var(--surface-high);
-}
-
-.icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 2.5rem;
-  width: 2.5rem;
-  padding: 0;
-  border-radius: 9999px;
-  transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease;
-  will-change: transform, background-color, color;
-  transform: translateZ(0);
+  
+  @media (min-width: 640px) {
+    .card-pad {
+      padding: 1.25rem;
+    }
+  }
+  
+  .btn-primary,
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    height: 2.5rem;
+    padding: 0 1.25rem;
+    border-radius: 0.625rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    transition: transform 160ms var(--ease-out), background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease, filter 150ms ease;
+  }
+  
+  .btn-primary:active,
+  .btn-secondary:active {
+    transform: scale(0.97);
+  }
+  
+  .btn-primary {
+    background: var(--accent);
+    color: var(--on-accent);
+    border: 1px solid color-mix(in srgb, var(--accent) 80%, #000);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 2px rgba(0, 0, 0, 0.2);
+  }
+  
+  .btn-primary:hover {
+    filter: brightness(1.08);
+  }
+  
+  .btn-secondary {
+    background: var(--surface-med);
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+  
+  .btn-secondary:hover {
+    background: var(--surface-high);
+  }
+  
+  .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 2.5rem;
+    width: 2.5rem;
+    padding: 0;
+    border-radius: 0.625rem;
+    transition: transform 160ms var(--ease-out), background-color 150ms ease, color 150ms ease;
+  }
+  
+  .icon-btn:active {
+    transform: scale(0.94);
+  }
 }
 
 /* Animations */
 .animate-fade-up {
-  animation: fadeUp 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: fadeUp 280ms var(--ease-out) both;
 }
 
 .animate-fade-in {
-  animation: fadeIn 0.25s ease-out both;
+  animation: fadeIn 200ms ease-out both;
 }
 
 @keyframes fadeUp {
-  from { opacity: 0; transform: translateY(12px); }
+  from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
@@ -588,23 +629,16 @@ input[type="checkbox"] {
   display: inline-block;
   margin: 0;
   padding-bottom: 0.08em;
-  font-size: clamp(3.25rem, 11.5vw, 7.25rem);
-  font-weight: 700;
-  line-height: 1.08;
-  letter-spacing: -0.045em;
+  font-size: clamp(3.25rem, 11.5vw, 7rem);
+  font-weight: 600;
+  line-height: 1.04;
+  letter-spacing: -0.055em;
   overflow: visible;
-  background: linear-gradient(
-    165deg,
-    #ffffff 0%,
-    #e8ecff 38%,
-    color-mix(in srgb, var(--gradient-text-start) 85%, #fff) 72%,
-    color-mix(in srgb, var(--gradient-text-end) 70%, #c7d2fe) 100%
-  );
+  background: linear-gradient(180deg, var(--text-primary) 30%, color-mix(in srgb, var(--text-primary) 58%, transparent) 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 2px 24px rgba(0, 0, 0, 0.35))
-    drop-shadow(0 0 40px color-mix(in srgb, var(--accent) 35%, transparent));
+  filter: drop-shadow(0 2px 24px rgba(0, 0, 0, 0.3));
 }
 
 .landing-hero-title::after {
@@ -628,8 +662,8 @@ input[type="checkbox"] {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  animation: landing-title-shine 7s ease-in-out infinite;
   pointer-events: none;
+  display: none;
 }
 
 @keyframes landing-title-shine {
@@ -669,14 +703,9 @@ input[type="checkbox"] {
 .landing-cta-border {
   position: absolute;
   inset: -1px;
-  border-radius: 1.15rem;
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--accent) 70%, transparent),
-    color-mix(in srgb, var(--accent-2) 50%, transparent),
-    color-mix(in srgb, var(--accent) 30%, transparent)
-  );
-  opacity: 0.85;
+  border-radius: 0.8rem;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.05));
+  opacity: 0.6;
   transition: opacity 0.3s ease;
 }
 
@@ -687,7 +716,7 @@ input[type="checkbox"] {
 .landing-cta-sheen {
   position: absolute;
   inset: 0;
-  border-radius: 1rem;
+  border-radius: 0.75rem;
   background: radial-gradient(
     120px circle at var(--cta-gx, 50%) 0%,
     rgba(255, 255, 255, 0.22),
@@ -706,23 +735,18 @@ input[type="checkbox"] {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 0.75rem;
-  border-radius: 1rem;
-  padding: 1.2rem 3rem;
-  font-size: clamp(1.125rem, 3.2vw, 1.425rem);
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  gap: 0.5rem;
+  border-radius: 0.75rem;
+  padding: 0.8rem 1.4rem 0.8rem 1.6rem;
+  font-size: 1rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
   color: var(--on-accent);
-  background: linear-gradient(
-    165deg,
-    color-mix(in srgb, var(--accent) 92%, #fff 8%) 0%,
-    color-mix(in srgb, var(--accent-2) 88%, var(--accent) 12%) 100%
-  );
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 75%, #000);
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.2) inset,
-    0 4px 20px rgba(0, 0, 0, 0.25),
-    0 8px 32px var(--accent-glow);
+    0 1px 0 rgba(255, 255, 255, 0.18) inset,
+    0 8px 24px -8px rgba(0, 0, 0, 0.5);
   transition:
     box-shadow 0.35s cubic-bezier(0.32, 0.72, 0, 1),
     filter 0.35s ease;
@@ -730,10 +754,9 @@ input[type="checkbox"] {
 
 .landing-cta:hover .landing-cta-inner {
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.28) inset,
-    0 8px 28px rgba(0, 0, 0, 0.3),
-    0 16px 48px var(--accent-glow);
-  filter: brightness(1.06);
+    0 1px 0 rgba(255, 255, 255, 0.22) inset,
+    0 12px 32px -8px rgba(0, 0, 0, 0.55);
+  filter: brightness(1.08);
 }
 
 .landing-cta-icon {
@@ -754,6 +777,19 @@ input[type="checkbox"] {
   .landing-cta-inner,
   .landing-cta-icon {
     transition: none;
+  }
+}
+
+/* Reduced motion: keep fades, drop movement */
+@media (prefers-reduced-motion: reduce) {
+  .pressable:active,
+  .btn-primary:active,
+  .btn-secondary:active,
+  .icon-btn:active {
+    transform: none;
+  }
+  .animate-fade-up {
+    animation-name: fadeIn;
   }
 }
 
