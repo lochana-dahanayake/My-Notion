@@ -38,7 +38,7 @@ import { buildWorkspaceNotifications, type WorkspaceNotificationItem, type Works
 import { addTimetableEntry, generateTimetableOccurrences, loadTimetableEntries, removeTimetableEntry, updateTimetableEntry } from './lib/timetable';
 import { apiFetch } from './lib/api';
 import { useAuth, type AuthUser } from './context/AuthContext';
-import { AuthPage } from './components/AuthPage';
+import { AuthPage, ResetPasswordPage } from './components/AuthPage';
 import { TimetableEntry } from './types';
 import { usePwaInstallPrompt } from './hooks/usePwaInstallPrompt';
 
@@ -1116,8 +1116,54 @@ function GuestApp() {
   return <LandingPage onEnterWorkspace={openAuth} moduleCodes={[]} />;
 }
 
+const RESET_HASH_PREFIX = '#reset-password=';
+
+/** The token from an emailed reset link (/#reset-password=...), if the address has one. */
+function readResetTokenFromUrl() {
+  const { hash } = window.location;
+  if (!hash.startsWith(RESET_HASH_PREFIX)) return null;
+  try {
+    return decodeURIComponent(hash.slice(RESET_HASH_PREFIX.length)) || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Removes the reset token from the address bar (and so from history and bookmarks). */
+function clearResetTokenFromUrl() {
+  if (window.location.hash.startsWith(RESET_HASH_PREFIX)) {
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  }
+}
+
 export default function App() {
   const { status, user, signOut } = useAuth();
+  const [resetToken, setResetToken] = useState<string | null>(readResetTokenFromUrl);
+
+  useEffect(() => {
+    clearResetTokenFromUrl();
+    const onHashChange = () => {
+      const token = readResetTokenFromUrl();
+      clearResetTokenFromUrl();
+      if (token) setResetToken(token);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  if (resetToken) {
+    return (
+      <ResetPasswordPage
+        token={resetToken}
+        onCancel={() => setResetToken(null)}
+        onDone={() => {
+          // Open the workspace directly once signed in.
+          window.history.replaceState(null, '', window.location.pathname + '?stage=workspace');
+          setResetToken(null);
+        }}
+      />
+    );
+  }
 
   if (status === 'loading') {
     return (

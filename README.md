@@ -60,6 +60,14 @@ GROQ_API_KEY=your_groq_key
 # Accounts (optional)
 JWT_SECRET=      # session signing key; generated and stored in MongoDB when empty
 CORS_ORIGINS=    # e.g. https://your-frontend.example
+
+# Password reset emails (optional; see backend/.env.example)
+SMTP_HOST=       # e.g. smtp.gmail.com
+SMTP_PORT=465
+SMTP_USER=
+SMTP_PASS=       # for Gmail, a Google "App password"
+MAIL_FROM=
+APP_URL=         # web app address used in reset links
 ```
 
 **Accounts and privacy:** every user signs up with email + password and gets their own

@@ -1,24 +1,63 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { motion } from 'motion/react';
-import { ArrowLeft, Eye, EyeOff, Lock } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Eye, EyeOff, Lock, MailCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { AntigravityCanvas } from './AntigravityCanvas';
 import { Button } from './ui/Button';
 import { Input } from './ui/Input';
 import { cn } from '../lib/utils';
 
-type Mode = 'sign-in' | 'sign-up';
+type Mode = 'sign-in' | 'sign-up' | 'forgot';
 
-export function AuthPage({ onBack }: { onBack?: () => void }) {
-  const { signIn, signUp } = useAuth();
-  const [mode, setMode] = useState<Mode>('sign-in');
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+const MIN_PASSWORD = 8;
 
+// Same rule as the server: local@domain.tld with a 2+ letter TLD.
+const EMAIL_RE = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z]{2,}$/i;
+
+export function isValidEmail(value: string) {
+  const email = value.trim();
+  if (email.length > 254 || !EMAIL_RE.test(email)) return false;
+  const local = email.split('@')[0];
+  return local.length <= 64 && !local.startsWith('.') && !local.endsWith('.') && !local.includes('..');
+}
+
+// Frequent misspellings of popular email domains.
+const DOMAIN_TYPOS: Record<string, string> = {
+  'gmial.com': 'gmail.com',
+  'gmai.com': 'gmail.com',
+  'gmal.com': 'gmail.com',
+  'gmail.co': 'gmail.com',
+  'gmail.con': 'gmail.com',
+  'gmail.cm': 'gmail.com',
+  'gamil.com': 'gmail.com',
+  'gnail.com': 'gmail.com',
+  'yahooo.com': 'yahoo.com',
+  'yaho.com': 'yahoo.com',
+  'yahoo.co': 'yahoo.com',
+  'hotmial.com': 'hotmail.com',
+  'hotmai.com': 'hotmail.com',
+  'hotmail.co': 'hotmail.com',
+  'outlok.com': 'outlook.com',
+  'outlook.co': 'outlook.com',
+  'iclod.com': 'icloud.com',
+};
+
+function suggestEmail(value: string) {
+  const [local, domain] = value.trim().toLowerCase().split('@');
+  if (!local || !domain) return null;
+  const fixed = DOMAIN_TYPOS[domain];
+  return fixed ? `${local}@${fixed}` : null;
+}
+
+function errorMessage(err: unknown) {
+  return err instanceof Error ? err.message : 'Something went wrong.';
+}
+
+// ---------------------------------------------------------------------------
+// Shared pieces
+// ---------------------------------------------------------------------------
+
+function AuthShell({ children, onBack }: { children: ReactNode; onBack?: () => void }) {
   useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -26,31 +65,6 @@ export function AuthPage({ onBack }: { onBack?: () => void }) {
       document.body.style.overflow = prev;
     };
   }, []);
-
-  const switchMode = (next: Mode) => {
-    setMode(next);
-    setError(null);
-  };
-
-  const handleSubmit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (isSubmitting) return;
-    setError(null);
-
-    if (mode === 'sign-up' && password.length < 8) {
-      setError('Password must be at least 8 characters.');
-      return;
-    }
-
-    setIsSubmitting(true);
-    try {
-      if (mode === 'sign-in') await signIn(email, password);
-      else await signUp(name, email, password);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong.');
-      setIsSubmitting(false);
-    }
-  };
 
   return (
     <div className="landing-scene relative min-h-[100dvh] w-full overflow-y-auto bg-[color:var(--bg-primary)] text-[color:var(--text)]">
@@ -77,100 +91,437 @@ export function AuthPage({ onBack }: { onBack?: () => void }) {
               <ArrowLeft className="h-3.5 w-3.5" /> Back
             </button>
           )}
-
-          <h1 className="font-heading text-2xl font-bold tracking-tight">
-            {mode === 'sign-in' ? 'Welcome back' : 'Create your workspace'}
-          </h1>
-          <p className="mt-1.5 text-sm text-[color:var(--muted)]">
-            {mode === 'sign-in'
-              ? 'Sign in to open your modules, tasks and chats.'
-              : 'Your modules, files and chats are private to your account.'}
-          </p>
-
-          <div role="tablist" className="mt-6 grid grid-cols-2 gap-1 rounded-full border border-[color:var(--border)] bg-[color:var(--surface-low)] p-1">
-            {(['sign-in', 'sign-up'] as const).map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                role="tab"
-                aria-selected={mode === tab}
-                onClick={() => switchMode(tab)}
-                className={cn(
-                  'rounded-full py-2 text-sm font-medium transition-all duration-150',
-                  mode === tab
-                    ? 'bg-[color:var(--accent)] text-[color:var(--on-accent)] shadow-sm'
-                    : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
-                )}
-              >
-                {tab === 'sign-in' ? 'Sign in' : 'Sign up'}
-              </button>
-            ))}
-          </div>
-
-          <form onSubmit={handleSubmit} className="mt-6 space-y-3" noValidate>
-            {mode === 'sign-up' && (
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-medium text-[color:var(--muted)]">Name</span>
-                <Input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  autoComplete="name"
-                  placeholder="What should the assistant call you?"
-                  maxLength={80}
-                />
-              </label>
-            )}
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-medium text-[color:var(--muted)]">Email</span>
-              <Input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                autoComplete="email"
-                inputMode="email"
-                placeholder="you@example.com"
-                required
-              />
-            </label>
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-medium text-[color:var(--muted)]">Password</span>
-              <div className="relative">
-                <Input
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'}
-                  placeholder={mode === 'sign-up' ? 'At least 8 characters' : 'Your password'}
-                  className="pr-11"
-                  required
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[color:var(--muted)] hover:text-[color:var(--text)]"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-            </label>
-
-            {error && (
-              <p role="alert" className="rounded-2xl border border-rose-500/25 bg-rose-500/10 px-3.5 py-2.5 text-xs leading-relaxed text-rose-300">
-                {error}
-              </p>
-            )}
-
-            <Button type="submit" className="mt-2 w-full" isLoading={isSubmitting} disabled={!email || !password}>
-              {mode === 'sign-in' ? 'Sign in' : 'Create account'}
-            </Button>
-          </form>
-
+          {children}
           <p className="mt-5 flex items-center justify-center gap-1.5 text-[11px] text-[color:var(--muted)]">
             <Lock className="h-3 w-3" /> Only you can see your workspace.
           </p>
         </motion.div>
       </div>
     </div>
+  );
+}
+
+function Field({
+  id,
+  label,
+  hint,
+  children,
+  action,
+}: {
+  id: string;
+  label: string;
+  hint?: ReactNode;
+  children: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <div>
+      <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-medium text-[color:var(--muted)]">
+        <label htmlFor={id}>{label}</label>
+        {action}
+      </div>
+      {children}
+      {hint && <div className="mt-1.5 text-[11px] leading-relaxed">{hint}</div>}
+    </div>
+  );
+}
+
+function PasswordInput({
+  id,
+  value,
+  onChange,
+  show,
+  onToggleShow,
+  autoComplete,
+  placeholder,
+  invalid,
+  describedBy,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  show: boolean;
+  onToggleShow: () => void;
+  autoComplete: string;
+  placeholder: string;
+  invalid?: boolean;
+  describedBy?: string;
+}) {
+  return (
+    <div className="relative">
+      <Input
+        id={id}
+        type={show ? 'text' : 'password'}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        autoComplete={autoComplete}
+        placeholder={placeholder}
+        className="pr-11"
+        error={invalid}
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
+        maxLength={128}
+        required
+      />
+      <button
+        type="button"
+        onClick={onToggleShow}
+        className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[color:var(--muted)] hover:text-[color:var(--text)]"
+        aria-label={show ? 'Hide password' : 'Show password'}
+      >
+        {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+      </button>
+    </div>
+  );
+}
+
+function ErrorAlert({ children }: { children: ReactNode }) {
+  return (
+    <p role="alert" className="rounded-2xl border border-rose-500/25 bg-rose-500/10 px-3.5 py-2.5 text-xs leading-relaxed text-rose-300">
+      {children}
+    </p>
+  );
+}
+
+/** Live checks for a new password and its confirmation. */
+function useNewPassword() {
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [show, setShow] = useState(false);
+  const tooShort = password.length > 0 && password.length < MIN_PASSWORD;
+  const mismatch = confirm.length > 0 && confirm !== password;
+  const problem =
+    password.length < MIN_PASSWORD
+      ? `Password must be at least ${MIN_PASSWORD} characters.`
+      : password !== confirm
+        ? "Passwords don't match."
+        : null;
+  return { password, setPassword, confirm, setConfirm, show, setShow, tooShort, mismatch, problem };
+}
+
+function NewPasswordFields({ state, labels }: { state: ReturnType<typeof useNewPassword>; labels: [string, string] }) {
+  const lengthId = useId();
+  const matchId = useId();
+  const passwordId = useId();
+  const confirmId = useId();
+  return (
+    <>
+      <Field
+        id={passwordId}
+        label={labels[0]}
+        hint={
+          <span id={lengthId} className={state.tooShort ? 'text-rose-300' : 'text-[color:var(--muted)]'}>
+            At least {MIN_PASSWORD} characters.
+          </span>
+        }
+      >
+        <PasswordInput
+          id={passwordId}
+          value={state.password}
+          onChange={state.setPassword}
+          show={state.show}
+          onToggleShow={() => state.setShow((v) => !v)}
+          autoComplete="new-password"
+          placeholder="Create a password"
+          invalid={state.tooShort}
+          describedBy={lengthId}
+        />
+      </Field>
+      <Field
+        id={confirmId}
+        label={labels[1]}
+        hint={
+          state.mismatch ? (
+            <span id={matchId} className="text-rose-300">
+              Passwords don't match.
+            </span>
+          ) : state.confirm && state.confirm === state.password ? (
+            <span id={matchId} className="inline-flex items-center gap-1 text-emerald-300">
+              <CheckCircle2 className="h-3 w-3" /> Passwords match.
+            </span>
+          ) : undefined
+        }
+      >
+        <PasswordInput
+          id={confirmId}
+          value={state.confirm}
+          onChange={state.setConfirm}
+          show={state.show}
+          onToggleShow={() => state.setShow((v) => !v)}
+          autoComplete="new-password"
+          placeholder="Type it again"
+          invalid={state.mismatch}
+          describedBy={state.confirm ? matchId : undefined}
+        />
+      </Field>
+    </>
+  );
+}
+
+function EmailField({ email, setEmail, touched, onBlur }: { email: string; setEmail: (v: string) => void; touched: boolean; onBlur: () => void }) {
+  const hintId = useId();
+  const inputId = useId();
+  const invalid = touched && email.trim().length > 0 && !isValidEmail(email);
+  const suggestion = isValidEmail(email) ? suggestEmail(email) : null;
+  return (
+    <Field
+      id={inputId}
+      label="Email"
+      hint={
+        invalid ? (
+          <span id={hintId} className="text-rose-300">
+            Enter a valid email address, like name@example.com.
+          </span>
+        ) : suggestion ? (
+          <span id={hintId} className="text-amber-300">
+            Did you mean{' '}
+            <button type="button" className="font-semibold underline underline-offset-2" onClick={() => setEmail(suggestion)}>
+              {suggestion}
+            </button>
+            ?
+          </span>
+        ) : undefined
+      }
+    >
+      <Input
+        id={inputId}
+        type="email"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        onBlur={onBlur}
+        autoComplete="email"
+        inputMode="email"
+        placeholder="you@example.com"
+        error={invalid}
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid || suggestion ? hintId : undefined}
+        maxLength={254}
+        required
+      />
+    </Field>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Sign in / sign up / forgot password
+// ---------------------------------------------------------------------------
+
+export function AuthPage({ onBack }: { onBack?: () => void }) {
+  const { signIn, signUp, requestPasswordReset } = useAuth();
+  const [mode, setMode] = useState<Mode>('sign-in');
+  const [email, setEmail] = useState('');
+  const [emailTouched, setEmailTouched] = useState(false);
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const newPassword = useNewPassword();
+  const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [resetSentTo, setResetSentTo] = useState<string | null>(null);
+  const signInPasswordId = useId();
+
+  const switchMode = (next: Mode) => {
+    setMode(next);
+    setError(null);
+    setEmailTouched(false);
+    setResetSentTo(null);
+  };
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (isSubmitting) return;
+    setError(null);
+    setEmailTouched(true);
+
+    const trimmedEmail = email.trim();
+    if (!isValidEmail(trimmedEmail)) {
+      setError('Enter a valid email address.');
+      return;
+    }
+    if (mode === 'sign-up' && newPassword.problem) {
+      setError(newPassword.problem);
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      if (mode === 'sign-in') {
+        await signIn(trimmedEmail, password);
+        return; // the app switches to the workspace
+      }
+      if (mode === 'sign-up') {
+        await signUp(trimmedEmail, newPassword.password);
+        return;
+      }
+      await requestPasswordReset(trimmedEmail);
+      setResetSentTo(trimmedEmail);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+    setIsSubmitting(false);
+  };
+
+  if (mode === 'forgot') {
+    return (
+      <AuthShell onBack={() => switchMode('sign-in')}>
+        <h1 className="font-heading text-2xl font-bold tracking-tight">Reset your password</h1>
+        {resetSentTo ? (
+          <div className="mt-5 space-y-4">
+            <div className="flex gap-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3.5 text-sm leading-relaxed text-emerald-200">
+              <MailCheck className="mt-0.5 h-4 w-4 shrink-0" />
+              <p>
+                If an account exists for <span className="font-semibold">{resetSentTo}</span>, we've sent it a link to reset your
+                password. The link expires in 1 hour. Check your spam folder if you don't see it.
+              </p>
+            </div>
+            <Button type="button" variant="secondary" className="w-full" onClick={() => switchMode('sign-in')}>
+              Back to sign in
+            </Button>
+            <button
+              type="button"
+              onClick={() => setResetSentTo(null)}
+              className="block w-full text-center text-xs text-[color:var(--muted)] underline-offset-2 hover:text-[color:var(--text)] hover:underline"
+            >
+              Didn't get it? Send another link
+            </button>
+          </div>
+        ) : (
+          <>
+            <p className="mt-1.5 text-sm text-[color:var(--muted)]">
+              Enter the email you signed up with and we'll send you a link to choose a new password.
+            </p>
+            <form onSubmit={handleSubmit} className="mt-6 space-y-3" noValidate>
+              <EmailField email={email} setEmail={setEmail} touched={emailTouched} onBlur={() => setEmailTouched(true)} />
+              {error && <ErrorAlert>{error}</ErrorAlert>}
+              <Button type="submit" className="mt-2 w-full" isLoading={isSubmitting} disabled={!email.trim()}>
+                Send reset link
+              </Button>
+            </form>
+          </>
+        )}
+      </AuthShell>
+    );
+  }
+
+  const signUpReady = isValidEmail(email) && !newPassword.problem;
+
+  return (
+    <AuthShell onBack={onBack}>
+      <h1 className="font-heading text-2xl font-bold tracking-tight">
+        {mode === 'sign-in' ? 'Welcome back' : 'Create your workspace'}
+      </h1>
+      <p className="mt-1.5 text-sm text-[color:var(--muted)]">
+        {mode === 'sign-in'
+          ? 'Sign in to open your modules, tasks and chats.'
+          : 'Your modules, files and chats are private to your account.'}
+      </p>
+
+      <div role="tablist" className="mt-6 grid grid-cols-2 gap-1 rounded-full border border-[color:var(--border)] bg-[color:var(--surface-low)] p-1">
+        {(['sign-in', 'sign-up'] as const).map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            role="tab"
+            aria-selected={mode === tab}
+            onClick={() => switchMode(tab)}
+            className={cn(
+              'rounded-full py-2 text-sm font-medium transition-all duration-150',
+              mode === tab
+                ? 'bg-[color:var(--accent)] text-[color:var(--on-accent)] shadow-sm'
+                : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+            )}
+          >
+            {tab === 'sign-in' ? 'Sign in' : 'Sign up'}
+          </button>
+        ))}
+      </div>
+
+      <form onSubmit={handleSubmit} className="mt-6 space-y-3" noValidate>
+        <EmailField email={email} setEmail={setEmail} touched={emailTouched} onBlur={() => setEmailTouched(true)} />
+
+        {mode === 'sign-in' ? (
+          <Field
+            id={signInPasswordId}
+            label="Password"
+            action={
+              <button
+                type="button"
+                onClick={() => switchMode('forgot')}
+                className="font-medium text-[color:var(--accent)] underline-offset-2 hover:underline"
+              >
+                Forgot password?
+              </button>
+            }
+          >
+            <PasswordInput
+              id={signInPasswordId}
+              value={password}
+              onChange={setPassword}
+              show={showPassword}
+              onToggleShow={() => setShowPassword((v) => !v)}
+              autoComplete="current-password"
+              placeholder="Your password"
+            />
+          </Field>
+        ) : (
+          <NewPasswordFields state={newPassword} labels={['Password', 'Confirm password']} />
+        )}
+
+        {error && <ErrorAlert>{error}</ErrorAlert>}
+
+        <Button
+          type="submit"
+          className="mt-2 w-full"
+          isLoading={isSubmitting}
+          disabled={mode === 'sign-in' ? !email.trim() || !password : !signUpReady}
+        >
+          {mode === 'sign-in' ? 'Sign in' : 'Create account'}
+        </Button>
+      </form>
+    </AuthShell>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Reset password (opened from the emailed link)
+// ---------------------------------------------------------------------------
+
+export function ResetPasswordPage({ token, onCancel, onDone }: { token: string; onCancel: () => void; onDone: () => void }) {
+  const { resetPassword } = useAuth();
+  const newPassword = useNewPassword();
+  const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (isSubmitting) return;
+    setError(null);
+    if (newPassword.problem) {
+      setError(newPassword.problem);
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      await resetPassword(token, newPassword.password);
+      onDone(); // signed in: the app opens the workspace
+    } catch (err) {
+      setError(errorMessage(err));
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <AuthShell onBack={onCancel}>
+      <h1 className="font-heading text-2xl font-bold tracking-tight">Choose a new password</h1>
+      <p className="mt-1.5 text-sm text-[color:var(--muted)]">
+        After you save it, you'll be signed in here and signed out everywhere else.
+      </p>
+      <form onSubmit={handleSubmit} className="mt-6 space-y-3" noValidate>
+        <NewPasswordFields state={newPassword} labels={['New password', 'Confirm new password']} />
+        {error && <ErrorAlert>{error}</ErrorAlert>}
+        <Button type="submit" className="mt-2 w-full" isLoading={isSubmitting} disabled={Boolean(newPassword.problem)}>
+          Save new password
+        </Button>
+      </form>
+    </AuthShell>
   );
 }

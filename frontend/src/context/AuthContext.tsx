@@ -20,7 +20,9 @@ interface AuthContextValue {
   status: AuthStatus;
   user: AuthUser | null;
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (name: string, email: string, password: string) => Promise<void>;
+  signUp: (email: string, password: string) => Promise<void>;
+  requestPasswordReset: (email: string) => Promise<void>;
+  resetPassword: (token: string, password: string) => Promise<void>;
   signOut: () => void;
 }
 
@@ -34,6 +36,18 @@ async function readError(response: Response, fallback: string) {
     // not JSON
   }
   return fallback;
+}
+
+async function postJson(path: string, body: unknown) {
+  try {
+    return await apiFetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Error('Could not reach the server. Check your connection and try again.');
+  }
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -91,16 +105,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const postAuth = useCallback(
     async (path: string, body: unknown, fallbackError: string) => {
-      let response: Response;
-      try {
-        response = await apiFetch(path, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-        });
-      } catch {
-        throw new Error('Could not reach the server. Check your connection and try again.');
-      }
+      const response = await postJson(path, body);
       if (!response.ok) throw new Error(await readError(response, fallbackError));
       const data = await response.json();
       finishSignIn(data.token, data.user);
@@ -113,14 +118,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [postAuth]
   );
   const signUp = useCallback(
-    (name: string, email: string, password: string) =>
-      postAuth('/api/auth/signup', { name, email, password }, 'Could not create the account.'),
+    (email: string, password: string) =>
+      postAuth('/api/auth/signup', { email, password }, 'Could not create the account.'),
+    [postAuth]
+  );
+  const requestPasswordReset = useCallback(async (email: string) => {
+    const response = await postJson('/api/auth/forgot-password', { email });
+    if (!response.ok) throw new Error(await readError(response, 'Could not send the reset email.'));
+  }, []);
+  const resetPassword = useCallback(
+    (token: string, password: string) =>
+      postAuth('/api/auth/reset-password', { token, password }, 'Could not reset the password.'),
     [postAuth]
   );
 
   const value = useMemo<AuthContextValue>(
-    () => ({ status, user, signIn, signUp, signOut }),
-    [status, user, signIn, signUp, signOut]
+    () => ({ status, user, signIn, signUp, requestPasswordReset, resetPassword, signOut }),
+    [status, user, signIn, signUp, requestPasswordReset, resetPassword, signOut]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

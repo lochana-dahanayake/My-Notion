@@ -97,6 +97,11 @@ const userSchema = new mongoose.Schema({
   workspaceId: { type: String, required: true, unique: true },
   createdAt: { type: Date, default: Date.now },
   lastLoginAt: { type: Date, default: Date.now },
+  // Bumped when the password changes; tokens carrying an older value stop working.
+  sessionVersion: { type: Number, default: 0 },
+  // SHA-256 of the emailed reset token (the token itself is never stored).
+  passwordResetTokenHash: { type: String, index: { sparse: true } },
+  passwordResetExpiresAt: { type: Date },
 });
 
 // Server-wide settings, e.g. the generated session signing key.
