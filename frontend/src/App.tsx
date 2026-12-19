@@ -35,7 +35,7 @@ import Timetable from './components/Timetable';
 import { useAutoHideNavbar } from './hooks/useAutoHideNavbar';
 import { loadRecentPage, saveRecentPage } from './lib/recentPage';
 import { buildWorkspaceNotifications, type WorkspaceNotificationItem, type WorkspaceTab } from './lib/notifications';
-import { addTimetableEntry, generateTimetableOccurrences, loadTimetableEntries, removeTimetableEntry, updateTimetableEntry } from './lib/timetable';
+import { createTimetableEntry, generateTimetableOccurrences, loadTimetableEntries, saveTimetableEntries, saveTimetableToServer } from './lib/timetable';
 import { apiFetch } from './lib/api';
 import { useAuth, type AuthUser } from './context/AuthContext';
 import { AuthPage, ResetPasswordPage } from './components/AuthPage';
@@ -159,7 +159,11 @@ function WorkspaceApp({ user, onSignOut }: { user: AuthUser; onSignOut: () => vo
     removeEvent, 
     updateEvent,
     toggleTask,
-    refreshWorkspace
+    refreshWorkspace,
+    hasLoaded,
+    error: storeError,
+    clearError,
+    serverTimetable,
   } = useAppStore();
   
   // Persistence state from localStorage
@@ -196,7 +200,10 @@ function WorkspaceApp({ user, onSignOut }: { user: AuthUser; onSignOut: () => vo
   const [recentPage, setRecentPage] = useState(() => loadRecentPage());
   const [mainScrollEl, setMainScrollEl] = useState<HTMLDivElement | null>(null);
   const [readNotificationIds, setReadNotificationIds] = useState<string[]>(() => loadReadNotificationIds());
+  // Local copy for a fast first paint; the server copy wins once the workspace loads.
   const [timetableEntries, setTimetableEntries] = useState<TimetableEntry[]>(() => loadTimetableEntries());
+  const timetableRef = useRef(timetableEntries);
+  const [timetableSyncError, setTimetableSyncError] = useState<string | null>(null);
   const pwaInstall = usePwaInstallPrompt();
   
   const searchRef = useRef<HTMLDivElement | null>(null);
@@ -377,9 +384,16 @@ function WorkspaceApp({ user, onSignOut }: { user: AuthUser; onSignOut: () => vo
     openWorkspaceTab(tab);
   };
 
+  // Slots whose module was deleted (e.g. by the AI assistant) are not shown.
+  const liveTimetableEntries = useMemo(() => {
+    if (!hasLoaded) return timetableEntries;
+    const moduleIds = new Set(state.modules.map((m) => m.id));
+    return timetableEntries.filter((entry) => moduleIds.has(entry.moduleId));
+  }, [hasLoaded, state.modules, timetableEntries]);
+
   const notificationItems = useMemo<WorkspaceNotificationItem[]>(
     () => {
-      const timetableEvents = generateTimetableOccurrences(timetableEntries).map((occurrence) => {
+      const timetableEvents = generateTimetableOccurrences(liveTimetableEntries).map((occurrence) => {
         const module = state.modules.find((entry) => entry.id === occurrence.moduleId);
         return {
           id: occurrence.id,
@@ -399,7 +413,7 @@ function WorkspaceApp({ user, onSignOut }: { user: AuthUser; onSignOut: () => vo
         readNotificationIds,
       });
     },
-    [readNotificationIds, state.events, state.modules, state.tasks, timetableEntries]
+    [readNotificationIds, state.events, state.modules, state.tasks, liveTimetableEntries]
   );
 
   const unreadNotificationItems = useMemo(
@@ -645,21 +659,64 @@ function WorkspaceApp({ user, onSignOut }: { user: AuthUser; onSignOut: () => vo
     setIsSearchOpen(false);
   }, []);
 
-  const handleAddTimetableEntry = useCallback((entry: Omit<TimetableEntry, 'id'>) => {
-    const created = addTimetableEntry(entry);
-    setTimetableEntries((current) => [...current, created]);
-    return created;
+  /** Applies a timetable change locally, then saves the whole timetable to the server. */
+  const commitTimetable = useCallback((next: TimetableEntry[]) => {
+    timetableRef.current = next;
+    setTimetableEntries(next);
+    saveTimetableEntries(next);
+    void saveTimetableToServer(next).then((ok) => {
+      setTimetableSyncError(ok ? null : "Your timetable change couldn't be saved to your account. It's kept on this device for now.");
+    });
   }, []);
+
+  // First load: take the server's timetable. If the server has none but this device
+  // does (from before timetables were saved to accounts), upload this device's copy.
+  const timetableInitialized = useRef(false);
+  useEffect(() => {
+    if (timetableInitialized.current || serverTimetable === null) return;
+    timetableInitialized.current = true;
+    if (serverTimetable.length > 0) {
+      timetableRef.current = serverTimetable;
+      setTimetableEntries(serverTimetable);
+      saveTimetableEntries(serverTimetable);
+    } else if (timetableRef.current.length > 0) {
+      const moduleIds = new Set(state.modules.map((m) => m.id));
+      commitTimetable(timetableRef.current.filter((entry) => moduleIds.has(entry.moduleId)));
+    }
+  }, [serverTimetable, state.modules, commitTimetable]);
+
+  const handleAddTimetableEntry = useCallback((entry: Omit<TimetableEntry, 'id'>) => {
+    const created = createTimetableEntry(entry);
+    commitTimetable([...timetableRef.current, created]);
+    return created;
+  }, [commitTimetable]);
 
   const handleRemoveTimetableEntry = useCallback((id: string) => {
-    removeTimetableEntry(id);
-    setTimetableEntries((current) => current.filter((entry) => entry.id !== id));
-  }, []);
+    commitTimetable(timetableRef.current.filter((entry) => entry.id !== id));
+  }, [commitTimetable]);
 
   const handleUpdateTimetableEntry = useCallback((id: string, updates: Partial<Omit<TimetableEntry, 'id'>>) => {
-    updateTimetableEntry(id, updates);
-    setTimetableEntries((current) => current.map((entry) => (entry.id === id ? { ...entry, ...updates } : entry)));
-  }, []);
+    commitTimetable(timetableRef.current.map((entry) => (entry.id === id ? { ...entry, ...updates } : entry)));
+  }, [commitTimetable]);
+
+  // Deleting a module also removes its timetable slots (the server does the same).
+  const handleRemoveModule = useCallback(async (moduleId: string) => {
+    await removeModule(moduleId);
+    if (timetableRef.current.some((entry) => entry.moduleId === moduleId)) {
+      const next = timetableRef.current.filter((entry) => entry.moduleId !== moduleId);
+      timetableRef.current = next;
+      setTimetableEntries(next);
+      saveTimetableEntries(next);
+    }
+    if (activeModuleId === moduleId) setActiveModuleId(null);
+  }, [removeModule, activeModuleId]);
+
+  // A remembered module that no longer exists (deleted elsewhere) falls back to the overview.
+  useEffect(() => {
+    if (hasLoaded && activeModuleId && !state.modules.some((m) => m.id === activeModuleId)) {
+      setActiveModuleId(null);
+    }
+  }, [hasLoaded, activeModuleId, state.modules]);
 
   const handleChatAction = useCallback(async (action: { action: string; [key: string]: unknown }) => {
     switch (action.action) {
@@ -732,6 +789,7 @@ function WorkspaceApp({ user, onSignOut }: { user: AuthUser; onSignOut: () => vo
       onOpenMobileSidebar: () => setIsMobileSidebarOpen(true),
       onGoLanding: () => setAppStage('landing'),
       onOpenAi: () => setIsAiPanelOpen(true),
+      onViewAllNotifications: () => openWorkspaceTab('notifications'),
     }),
     [
       activeBreadcrumb,
@@ -758,7 +816,7 @@ function WorkspaceApp({ user, onSignOut }: { user: AuthUser; onSignOut: () => vo
   }
 
   return (
-    <div className="app-shell relative flex min-h-[100dvh] flex-col max-md:h-[100dvh] max-md:overflow-hidden bg-[color:var(--app-bg)] text-[color:var(--text)] select-none">
+    <div className="app-shell relative flex min-h-[100dvh] flex-col max-md:h-[100dvh] max-md:overflow-hidden bg-[color:var(--app-bg)] text-[color:var(--text)]">
       <div
         className={cn(
           'workspace-navbar-slot shrink-0',
@@ -858,7 +916,45 @@ function WorkspaceApp({ user, onSignOut }: { user: AuthUser; onSignOut: () => vo
           className="workspace-main-panel min-h-0 min-w-0 flex-1"
         >
           <div className="workspace-main-content">
-          {activeTab === 'home' ? (
+          {(storeError || timetableSyncError) && hasLoaded && (
+            <div role="alert" className="mb-4 flex items-start justify-between gap-3 rounded-2xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
+              <span>{storeError || timetableSyncError}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  clearError();
+                  setTimetableSyncError(null);
+                }}
+                className="shrink-0 rounded-lg p-1 text-rose-200/80 hover:bg-rose-500/15 hover:text-rose-100"
+                aria-label="Dismiss"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+          {!hasLoaded ? (
+            storeError ? (
+              <div className="mx-auto mt-16 max-w-md rounded-3xl border border-[color:var(--border)] bg-[color:var(--surface-low)] p-8 text-center">
+                <p className="text-lg font-semibold text-[color:var(--text)]">Couldn't load your workspace</p>
+                <p className="mt-2 text-sm text-[color:var(--muted)]">{storeError}</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearError();
+                    void refreshWorkspace();
+                  }}
+                  className="btn-primary mt-6"
+                >
+                  Try again
+                </button>
+              </div>
+            ) : (
+              <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-sm text-[color:var(--muted)]">
+                <span className="h-8 w-8 animate-spin rounded-full border-2 border-[color:var(--border)] border-t-[color:var(--accent)]" aria-hidden />
+                Loading your workspace…
+              </div>
+            )
+          ) : activeTab === 'home' ? (
             <HomeDashboard
               state={state}
               recentPage={recentPage}
@@ -877,7 +973,7 @@ function WorkspaceApp({ user, onSignOut }: { user: AuthUser; onSignOut: () => vo
             />
           ) : (
           <PageContainer animate={false}>
-              {activeTab === 'academic' && !activeModuleId && (
+              {activeTab === 'academic' && !activeModule && (
                 <div>
                   <AcademicOverview
                     modules={state.modules}
@@ -885,7 +981,7 @@ function WorkspaceApp({ user, onSignOut }: { user: AuthUser; onSignOut: () => vo
                     onOpenModule={setActiveModuleId}
                     onAddModule={addModule}
                       onEditModule={updateModule}
-                      onRemoveModule={removeModule}
+                      onRemoveModule={handleRemoveModule}
                     onToggleTask={toggleTask}
                     onAddTask={addTask}
                     onEditTask={updateTask}
@@ -938,7 +1034,7 @@ function WorkspaceApp({ user, onSignOut }: { user: AuthUser; onSignOut: () => vo
               <div>
                 <Timetable
                   modules={state.modules}
-                  entries={timetableEntries}
+                  entries={liveTimetableEntries}
                   onAddEntry={handleAddTimetableEntry}
                   onUpdateEntry={handleUpdateTimetableEntry}
                   onRemoveEntry={handleRemoveTimetableEntry}
@@ -1078,7 +1174,7 @@ function WorkspaceApp({ user, onSignOut }: { user: AuthUser; onSignOut: () => vo
             state={state}
             saveGlobalChatMessage={saveGlobalChatMessage}
             refreshWorkspace={refreshWorkspace}
-            timetableEntries={timetableEntries}
+            timetableEntries={liveTimetableEntries}
             onAction={handleChatAction}
           />
         )}

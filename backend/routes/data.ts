@@ -9,6 +9,7 @@ import {
   pickModuleUpdates,
   pickTaskUpdates,
   sanitizeChatMessage,
+  sanitizeTimetableEntries,
 } from '../workspace.js';
 
 // Every route here is mounted behind requireAuth (see server.ts), so
@@ -21,6 +22,17 @@ function fail(res: Response, error: unknown, message: string) {
   }
   console.error(`${message}:`, error);
   return res.status(500).json({ error: message });
+}
+
+// Tasks on the Academic page that belong to no particular module.
+const ACADEMIC_GENERAL_ID = '__academic__';
+
+function isKnownModuleId(workspace: any, moduleId: string) {
+  return moduleId === ACADEMIC_GENERAL_ID || workspace.modules.some((m: any) => m.id === moduleId);
+}
+
+function validDate(value: string) {
+  return !Number.isNaN(new Date(value).getTime());
 }
 
 function requiredString(value: unknown, max: number) {
@@ -81,7 +93,11 @@ router.delete('/modules/:moduleId', async (req, res) => {
     const workspace = await getCurrentUserWorkspace();
     const index = workspace.modules.findIndex((m: any) => m.id === req.params.moduleId);
     if (index > -1) {
+      const moduleId = workspace.modules[index].id;
       workspace.modules.splice(index, 1);
+      // The module's tasks and timetable slots go with it; otherwise they linger as orphans.
+      workspace.tasks = workspace.tasks.filter((t: any) => t.moduleId !== moduleId) as any;
+      workspace.timetableEntries = (workspace.timetableEntries ?? []).filter((e: any) => e.moduleId !== moduleId) as any;
       await workspace.save();
     }
     res.json({ success: true });
@@ -107,7 +123,7 @@ router.post('/tasks', async (req, res) => {
 
     const workspace = await getCurrentUserWorkspace();
     const moduleId = typeof req.body?.moduleId === 'string' ? req.body.moduleId : undefined;
-    if (moduleId && !workspace.modules.some((m: any) => m.id === moduleId)) {
+    if (moduleId && !isKnownModuleId(workspace, moduleId)) {
       return res.status(400).json({ error: 'Module not found.' });
     }
 
@@ -173,6 +189,12 @@ router.post('/events', async (req, res) => {
     if (!title || !startTime || !endTime) {
       return res.status(400).json({ error: 'Event title, start time and end time are required.' });
     }
+    if (!validDate(startTime) || !validDate(endTime)) {
+      return res.status(400).json({ error: 'Event times are not valid dates.' });
+    }
+    if (new Date(endTime) < new Date(startTime)) {
+      return res.status(400).json({ error: 'An event cannot end before it starts.' });
+    }
 
     const workspace = await getCurrentUserWorkspace();
     const event = {
@@ -199,7 +221,16 @@ router.patch('/events/:eventId', async (req, res) => {
     const target = workspace.events.find((e: any) => e.id === req.params.eventId);
     if (!target) return res.status(404).json({ error: 'Event not found' });
 
-    Object.assign(target, pickEventUpdates(req.body));
+    const updates = pickEventUpdates(req.body);
+    const nextStart = String(updates.startTime ?? target.startTime);
+    const nextEnd = String(updates.endTime ?? target.endTime);
+    if (!validDate(nextStart) || !validDate(nextEnd)) {
+      return res.status(400).json({ error: 'Event times are not valid dates.' });
+    }
+    if (new Date(nextEnd) < new Date(nextStart)) {
+      return res.status(400).json({ error: 'An event cannot end before it starts.' });
+    }
+    Object.assign(target, updates);
     await workspace.save();
     res.json(target);
   } catch (error) {
@@ -218,6 +249,31 @@ router.delete('/events/:eventId', async (req, res) => {
     res.json({ success: true });
   } catch (error) {
     fail(res, error, 'Failed to delete event');
+  }
+});
+
+// ===== TIMETABLE =====
+router.get('/timetable', async (_req, res) => {
+  try {
+    const workspace = await getCurrentUserWorkspace();
+    res.json({ timetableEntries: workspace.timetableEntries ?? [] });
+  } catch (error) {
+    fail(res, error, 'Failed to fetch timetable');
+  }
+});
+
+/** Replaces the whole timetable (it is small, and the client always has all of it). */
+router.put('/timetable', async (req, res) => {
+  try {
+    const entries = sanitizeTimetableEntries(req.body?.timetableEntries);
+    if (!entries) return res.status(400).json({ error: 'timetableEntries must be a list.' });
+    const workspace = await getCurrentUserWorkspace();
+    const moduleIds = new Set(workspace.modules.map((m: any) => m.id));
+    workspace.timetableEntries = entries.filter((e) => moduleIds.has(e.moduleId)) as any;
+    await workspace.save();
+    res.json({ timetableEntries: workspace.timetableEntries });
+  } catch (error) {
+    fail(res, error, 'Failed to save timetable');
   }
 });
 
@@ -300,6 +356,7 @@ router.get('/workspace', async (_req, res) => {
       modules: workspace.modules,
       tasks: workspace.tasks,
       events: workspace.events,
+      timetableEntries: workspace.timetableEntries ?? [],
       readNotificationIds: workspace.readNotificationIds ?? [],
       globalChatHistory: workspace.globalChat?.messages || [],
     });

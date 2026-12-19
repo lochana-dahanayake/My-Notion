@@ -551,7 +551,10 @@ export default function Timetable({ modules, entries, onAddEntry, onUpdateEntry,
   const isNowInGridRange = nowMinutes >= GRID_START_MINUTES && nowMinutes <= GRID_END_MINUTES;
 
   const handleAdd = () => {
-    if (!draft.moduleId) return;
+    if (!draft.moduleId) {
+      setAddError(modules.length === 0 ? 'Create a module on the Academic page first, then add its classes here.' : 'Choose a module for this class.');
+      return;
+    }
     const startMinutes = timeToMinutes(draft.startTime);
     const endMinutes = timeToMinutes(draft.endTime);
     if (endMinutes <= startMinutes) {
@@ -615,6 +618,8 @@ export default function Timetable({ modules, entries, onAddEntry, onUpdateEntry,
 
   const removeEdit = () => {
     if (!editingEntry) return;
+    const moduleCode = modules.find((m) => m.id === editingEntry.moduleId)?.code ?? 'this';
+    if (!confirm(`Remove the ${moduleCode} ${KIND_META[editingEntry.kind].label.toLowerCase()} on ${formatDayLabel(editingEntry.dayOfWeek)}?`)) return;
     onRemoveEntry(editingEntry.id);
     setEditingEntry(null);
     setStatusMessage('Class slot removed.');
@@ -754,7 +759,7 @@ export default function Timetable({ modules, entries, onAddEntry, onUpdateEntry,
           </>
         ) : (
           <div className="rounded-2xl border border-dashed border-[color:var(--border)] p-8 text-center bg-[color:var(--surface-low)]/50">
-            <p className="text-[15px] text-[color:var(--muted)]">No classes for today</p>
+            <p className="text-[15px] text-[color:var(--muted)]">No classes on {formatDayLabel(activeDay)}</p>
             <button
               type="button"
               onClick={() => openAdd(activeDay)}
@@ -915,6 +920,11 @@ export default function Timetable({ modules, entries, onAddEntry, onUpdateEntry,
         maxWidthClassName="max-w-2xl"
       >
         <div className="space-y-4">
+          {modules.length === 0 ? (
+            <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
+              You have no modules yet. Create one on the Academic page first, then add its classes here.
+            </div>
+          ) : null}
           {addError ? (
             <div className="rounded-xl border border-rose-400/35 bg-rose-500/10 px-3 py-2 text-sm text-rose-100" role="alert" aria-live="assertive">
               {addError}

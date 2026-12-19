@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { TimetableEntry, TimetableOccurrence } from '../types';
+import { apiFetch } from './api';
 
 const TIMETABLE_STORAGE_KEY = 'my_notion_timetable_entries';
 
@@ -16,6 +17,20 @@ export function loadTimetableEntries(): TimetableEntry[] {
 
 export function saveTimetableEntries(entries: TimetableEntry[]) {
   localStorage.setItem(TIMETABLE_STORAGE_KEY, JSON.stringify(entries));
+}
+
+/** Saves the whole timetable to the server. Returns false if it could not. */
+export async function saveTimetableToServer(entries: TimetableEntry[]) {
+  try {
+    const response = await apiFetch('/api/data/timetable', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ timetableEntries: entries }),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
 }
 
 export function createTimetableEntry(entry: Omit<TimetableEntry, 'id'>): TimetableEntry {

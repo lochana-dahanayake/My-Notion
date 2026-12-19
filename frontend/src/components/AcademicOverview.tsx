@@ -12,6 +12,14 @@ import { Dropdown } from './ui/Dropdown';
 import { Modal } from './ui/Modal';
 import { SectionHeader } from './ui/SectionHeader';
 
+const COLOR_SWATCH: Record<Module['color'], string> = {
+  blue: 'bg-indigo-400',
+  amber: 'bg-amber-400',
+  emerald: 'bg-emerald-400',
+  purple: 'bg-purple-400',
+  rose: 'bg-rose-400',
+};
+
 interface AcademicOverviewProps {
   modules: Module[];
   tasks: Task[];
@@ -63,7 +71,7 @@ export function AcademicOverview({
   const handleAddSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim() || !newCode.trim()) return;
-    onAddModule(newTitle, newCode, newColor);
+    onAddModule(newTitle.trim(), newCode.trim(), newColor);
     setIsAdding(false);
     setNewTitle('');
     setNewCode('');
@@ -141,7 +149,7 @@ export function AcademicOverview({
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold font-heading text-[color:var(--text)]">Modules</h2>
-              <p className="text-sm text-[color:var(--muted)] mt-0.5">Three across on large screens.</p>
+              <p className="text-sm text-[color:var(--muted)] mt-0.5">Open a module for its files, study chat and tasks.</p>
             </div>
           </div>
 
@@ -152,7 +160,16 @@ export function AcademicOverview({
                 spotlight={true}
                 interactive={true}
                 onClick={() => onOpenModule(module.id)}
-                className="card-pad text-left bg-[color:var(--surface-low)]"
+                role="button"
+                tabIndex={0}
+                aria-label={`Open ${module.title} (${module.code})`}
+                onKeyDown={(e) => {
+                  if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    onOpenModule(module.id);
+                  }
+                }}
+                className="card-pad text-left bg-[color:var(--surface-low)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent)]/50"
               >
                 <div className="mb-3 flex items-start justify-between gap-4">
                   <div className={cn('rounded-xl p-2.5', getBadgeColors(module.color))}>
@@ -180,7 +197,7 @@ export function AcademicOverview({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        if (confirm(`Delete "${module.title}"? This cannot be undone.`)) {
+                        if (confirm(`Delete "${module.title}"? Its files, study chats, tasks and timetable slots are deleted too. This cannot be undone.`)) {
                           onRemoveModule && onRemoveModule(module.id);
                         }
                       }}
@@ -289,12 +306,13 @@ export function AcademicOverview({
                   type="button"
                   onClick={() => setNewColor(color)}
                   className={cn(
-                    'h-9 rounded-full px-4 text-xs font-semibold transition-all duration-150 ease border',
+                    'inline-flex items-center h-9 rounded-full px-4 text-xs font-semibold transition-all duration-150 ease border',
                     newColor === color
                       ? 'bg-[color:var(--accent)] border-[color:var(--accent)] text-[color:var(--on-accent)] shadow-sm'
                       : 'bg-[color:var(--surface-low)] border-[color:var(--border)] text-[color:var(--muted)] hover:text-[color:var(--text)]'
                   )}
                 >
+                  <span className={cn('mr-1.5 inline-block h-2.5 w-2.5 rounded-full align-middle', COLOR_SWATCH[color])} aria-hidden />
                   {color.charAt(0).toUpperCase() + color.slice(1)}
                 </button>
               ))}
@@ -323,8 +341,8 @@ export function AcademicOverview({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (!editingModuleId) return;
-            onEditModule && onEditModule(editingModuleId, { title: editTitle, code: editCode, color: editColor });
+            if (!editingModuleId || !editTitle.trim() || !editCode.trim()) return;
+            onEditModule && onEditModule(editingModuleId, { title: editTitle.trim(), code: editCode.trim(), color: editColor });
             setEditingModuleId(null);
             setEditTitle('');
             setEditCode('');
@@ -349,12 +367,13 @@ export function AcademicOverview({
                   type="button"
                   onClick={() => setEditColor(color)}
                   className={cn(
-                    'h-9 rounded-full px-4 text-xs font-semibold transition-all duration-150 ease border',
+                    'inline-flex items-center h-9 rounded-full px-4 text-xs font-semibold transition-all duration-150 ease border',
                     editColor === color
                       ? 'bg-[color:var(--accent)] border-[color:var(--accent)] text-[color:var(--on-accent)] shadow-sm'
                       : 'bg-[color:var(--surface-low)] border-[color:var(--border)] text-[color:var(--muted)] hover:text-[color:var(--text)]'
                   )}
                 >
+                  <span className={cn('mr-1.5 inline-block h-2.5 w-2.5 rounded-full align-middle', COLOR_SWATCH[color])} aria-hidden />
                   {color.charAt(0).toUpperCase() + color.slice(1)}
                 </button>
               ))}

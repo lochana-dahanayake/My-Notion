@@ -39,20 +39,20 @@ const colorClasses: Record<Event['color'], string> = {
   rose: 'bg-rose-500 border-rose-400',
 };
 
+/** "HH:mm" in the user's own time zone (toISOString would give UTC). */
 function toInputTime(value?: string) {
   if (!value) return '';
-  try {
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return '';
-    return date.toISOString().slice(11, 16);
-  } catch {
-    return '';
-  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '' : format(date, 'HH:mm');
 }
 
-function buildDateTime(date: Date, time: string) {
-  const day = format(date, 'yyyy-MM-dd');
+/** A "yyyy-MM-dd" day plus "HH:mm" local time, as an ISO timestamp. */
+function buildDateTime(day: string, time: string) {
   return new Date(`${day}T${time}:00`).toISOString();
+}
+
+function isValidDate(value: string) {
+  return !Number.isNaN(new Date(value).getTime());
 }
 
 const REMINDER_PRESETS = [
@@ -106,6 +106,7 @@ export default function CalendarView({
   const eventsByDay = useMemo(() => {
     const map: Record<string, Event[]> = {};
     for (const event of events) {
+      if (!isValidDate(event.startTime)) continue;
       try {
         const key = format(parseISO(event.startTime), 'yyyy-MM-dd');
         map[key] = map[key] || [];
@@ -169,6 +170,7 @@ export default function CalendarView({
                 size="sm" 
                 onClick={() => setCurrentMonth((value) => subMonths(value, 1))} 
                 className="icon-btn"
+                aria-label="Previous month"
               >
                 <ChevronLeft className="h-4 w-4" />
               </Button>
@@ -180,10 +182,16 @@ export default function CalendarView({
                 size="sm" 
                 onClick={() => setCurrentMonth((value) => addMonths(value, 1))} 
                 className="icon-btn"
+                aria-label="Next month"
               >
                 <ChevronRight className="h-4 w-4" />
               </Button>
             </div>
+            {!isSameMonth(currentMonth, new Date()) && (
+              <Button variant="secondary" size="sm" onClick={() => setCurrentMonth(new Date())}>
+                Today
+              </Button>
+            )}
             <Button
               variant="primary"
               size="sm"
@@ -219,6 +227,7 @@ export default function CalendarView({
                   key={key}
                   type="button"
                   onClick={() => openDay(date)}
+                  aria-label={`${format(date, 'EEEE, MMMM d')}${dayEvents.length ? `, ${dayEvents.length} event${dayEvents.length > 1 ? 's' : ''}` : ''}`}
                   className={cn(
                     'min-h-[55px] sm:min-h-[80px] xl:min-h-[100px] rounded-xl border p-1.5 sm:p-2 text-left transition-all duration-150 ease flex flex-col justify-start hover:bg-[color:var(--surface-high)]/35 focus:outline-none focus:ring-2 focus:ring-[color:var(--accent)]/15',
                     isCurrentMonth ? 'bg-[color:var(--surface-med)]/30 border-[color:var(--border)]' : 'bg-transparent border-transparent opacity-30 pointer-events-none',
@@ -239,7 +248,7 @@ export default function CalendarView({
                   </div>
 
                   {/* Micro list of events inside calendar grid cell */}
-                  <div className="mt-1.5 space-y-1 w-full overflow-hidden">
+                  <div className="mt-1.5 hidden w-full space-y-1 overflow-hidden sm:block">
                     {dayEvents.slice(0, 2).map((event) => (
                       <div
                         key={event.id}
@@ -368,7 +377,7 @@ export default function CalendarView({
             </div>
 
             {modalEvent.description && (
-              <div className="rounded-2xl bg-[color:var(--surface-low)] border border-[color:var(--border)] p-4 text-sm leading-relaxed text-[color:var(--muted)]">
+              <div className="whitespace-pre-wrap break-words rounded-2xl bg-[color:var(--surface-low)] border border-[color:var(--border)] p-4 text-sm leading-relaxed text-[color:var(--muted)]">
                 {modalEvent.description}
               </div>
             )}
@@ -376,7 +385,7 @@ export default function CalendarView({
             <div className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface-low)] p-4 text-sm text-[color:var(--muted)]">
               <p className="text-xs font-semibold uppercase tracking-wider text-[color:var(--muted)]">Reminder</p>
               <p className="mt-1 text-[color:var(--text)]">
-                {modalEvent.reminderMinutes === null
+                {modalEvent.reminderMinutes === null || modalEvent.reminderMinutes === undefined
                   ? 'No reminder set.'
                   : modalEvent.reminderMinutes === 0
                     ? 'Notify at the event start.'
@@ -396,7 +405,8 @@ export default function CalendarView({
               <Button
                 variant="danger"
                 onClick={() => {
-                  if (modalEvent) onRemoveEvent(modalEvent.id);
+                  if (!modalEvent || !confirm(`Delete "${modalEvent.title}"?`)) return;
+                  onRemoveEvent(modalEvent.id);
                   closeModal();
                 }}
                 leftIcon={<Trash2 className="h-3.5 w-3.5" />}
@@ -450,8 +460,12 @@ function EventForm({
   initial?: Event;
 }) {
   const [title, setTitle] = useState(initial?.title ?? '');
-  const [startTime, setStartTime] = useState(toInputTime(initial?.startTime) || '09:00');
-  const [endTime, setEndTime] = useState(toInputTime(initial?.endTime) || '10:00');
+  const [day, setDay] = useState(format(date, 'yyyy-MM-dd'));
+  const [formError, setFormError] = useState<string | null>(null);
+  // New events today start at the next full hour (not 09:00 when it is already evening).
+  const defaultStartHour = isSameDay(date, new Date()) ? Math.min(new Date().getHours() + 1, 22) : 9;
+  const [startTime, setStartTime] = useState(toInputTime(initial?.startTime) || `${String(defaultStartHour).padStart(2, '0')}:00`);
+  const [endTime, setEndTime] = useState(toInputTime(initial?.endTime) || `${String(defaultStartHour + 1).padStart(2, '0')}:00`);
   const [color, setColor] = useState<Event['color']>(initial?.color ?? 'blue');
   const [description, setDescription] = useState(initial?.description ?? '');
   const initialReminderMinutes = initial?.reminderMinutes === undefined ? 15 : initial.reminderMinutes;
@@ -463,8 +477,20 @@ function EventForm({
   );
 
   const save = () => {
-    const start = buildDateTime(date, startTime);
-    const end = buildDateTime(date, endTime);
+    if (!title.trim()) {
+      setFormError('Give the event a title.');
+      return;
+    }
+    if (!day || !startTime || !endTime) {
+      setFormError('Choose a date, start time and end time.');
+      return;
+    }
+    const start = buildDateTime(day, startTime);
+    const end = buildDateTime(day, endTime);
+    if (new Date(end) <= new Date(start)) {
+      setFormError('The end time must be after the start time.');
+      return;
+    }
     const reminderMinutes = reminderPreset === 'none'
       ? null
       : reminderPreset === 'custom'
@@ -474,15 +500,28 @@ function EventForm({
   };
 
   return (
-    <div className="space-y-4">
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+      noValidate
+    >
       <div>
         <label className="block text-xs font-semibold text-[color:var(--muted)] uppercase tracking-wider mb-1.5">Event Title</label>
         <Input 
           value={title} 
           onChange={(e) => setTitle(e.target.value)} 
           placeholder="e.g. AI Lecture Review" 
+          maxLength={500}
           autoFocus
         />
+      </div>
+
+      <div>
+        <label className="block text-xs font-semibold text-[color:var(--muted)] uppercase tracking-wider mb-1.5">Date</label>
+        <Input type="date" value={day} onChange={(e) => setDay(e.target.value)} />
       </div>
 
       <div className="grid grid-cols-2 gap-3">
@@ -557,14 +596,20 @@ function EventForm({
         />
       </div>
 
+      {formError && (
+        <p role="alert" className="rounded-xl border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+          {formError}
+        </p>
+      )}
+
       <div className="flex gap-2 pt-4 border-t border-[color:var(--border)]">
-        <Button variant="secondary" onClick={onCancel} className="flex-1">
+        <Button type="button" variant="secondary" onClick={onCancel} className="flex-1">
           Cancel
         </Button>
-        <Button variant="primary" onClick={save} className="flex-1">
-          {initial ? 'Save' : 'Save Event'}
+        <Button type="submit" variant="primary" className="flex-1">
+          {initial ? 'Save changes' : 'Save event'}
         </Button>
       </div>
-    </div>
+    </form>
   );
 }

@@ -467,3 +467,42 @@ authRouter.get('/me', requireAuth, async (req, res) => {
   if (!user) return res.status(401).json({ error: 'Account not found.' });
   res.json({ user: publicUser(user) });
 });
+
+/** Updates the display name. */
+authRouter.patch('/me', requireAuth, async (req, res) => {
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim().replace(/\s+/g, ' ').slice(0, 60) : '';
+  if (!name) return res.status(400).json({ error: 'Enter a name.' });
+  try {
+    const user = await User.findOneAndUpdate({ id: req.auth!.userId }, { name }, { new: true }).lean();
+    if (!user) return res.status(401).json({ error: 'Account not found.' });
+    res.json({ user: publicUser(user) });
+  } catch (error) {
+    console.error('Profile update failed:', error);
+    res.status(500).json({ error: 'Could not update your name.' });
+  }
+});
+
+/** Changes the password; signs out other sessions and returns a fresh token for this one. */
+authRouter.post('/change-password', rateLimit, requireAuth, async (req, res) => {
+  const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+  const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+  const problem = passwordProblem(newPassword);
+  if (problem) return res.status(400).json({ error: problem });
+
+  try {
+    const user = await User.findOne({ id: req.auth!.userId });
+    if (!user) return res.status(401).json({ error: 'Account not found.' });
+    if (!(await verifyPassword(currentPassword, user.passwordHash))) {
+      return res.status(400).json({ error: 'Your current password is incorrect.' });
+    }
+    user.passwordHash = await hashPassword(newPassword);
+    user.passwordResetTokenHash = undefined;
+    user.passwordResetExpiresAt = undefined;
+    user.sessionVersion = (user.sessionVersion ?? 0) + 1;
+    await user.save();
+    res.json({ token: signToken(user), user: publicUser(user) });
+  } catch (error) {
+    console.error('Change password failed:', error);
+    res.status(500).json({ error: 'Could not change the password.' });
+  }
+});

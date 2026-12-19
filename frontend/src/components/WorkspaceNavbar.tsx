@@ -33,6 +33,7 @@ interface WorkspaceNavbarProps {
   onOpenMobileSidebar: () => void;
   onGoLanding: () => void;
   onOpenAi: () => void;
+  onViewAllNotifications?: () => void;
 }
 
 export function WorkspaceNavbar({
@@ -54,7 +55,12 @@ export function WorkspaceNavbar({
   onOpenMobileSidebar,
   onGoLanding,
   onOpenAi,
+  onViewAllNotifications,
 }: WorkspaceNavbarProps) {
+  // Unread first, then soonest.
+  const popoverItems = [...notificationItems]
+    .sort((a, b) => Number(a.isRead) - Number(b.isRead) || a.dueAt.getTime() - b.dueAt.getTime())
+    .slice(0, 5);
   const desktopSearchRef = useRef<HTMLDivElement>(null);
   const mobileSearchRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -218,8 +224,8 @@ export function WorkspaceNavbar({
                   </button>
                 </div>
                 <div className="max-h-[22rem] overflow-y-auto p-1.5">
-                  {notificationItems.length > 0 ? (
-                    notificationItems.slice(0, 5).map((item) => (
+                  {popoverItems.length > 0 ? (
+                    popoverItems.map((item) => (
                       <button
                         key={item.id}
                         type="button"
@@ -256,6 +262,18 @@ export function WorkspaceNavbar({
                     <div className="px-4 py-8 text-center text-sm text-[color:var(--muted)]">No notifications right now.</div>
                   )}
                 </div>
+                {onViewAllNotifications && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onNotificationsOpen(false);
+                      onViewAllNotifications();
+                    }}
+                    className="block w-full border-t border-[color:var(--border)] px-4 py-2.5 text-center text-xs font-semibold text-[color:var(--accent)] hover:bg-[color:var(--surface-med)]"
+                  >
+                    View all notifications
+                  </button>
+                )}
               </motion.div>
             </div>
           </>,
@@ -288,6 +306,13 @@ export function WorkspaceNavbar({
               value={searchQuery}
               onChange={(event) => onSearchChange(event.target.value)}
               onFocus={() => onSearchOpen(true)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && searchResults[0]) {
+                  event.preventDefault();
+                  onRunSearchResult(searchResults[0].id);
+                }
+              }}
+              aria-label="Search your workspace"
               placeholder="Search anything..."
               className="w-full bg-transparent text-sm text-[color:var(--text)] outline-none placeholder:text-[color:var(--muted)]"
             />
@@ -296,6 +321,7 @@ export function WorkspaceNavbar({
                 type="button" 
                 className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-[color:var(--muted)] hover:bg-white/10 hover:text-[color:var(--text)]" 
                 onClick={() => onSearchOpen(false)}
+                aria-label="Close search"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -304,6 +330,7 @@ export function WorkspaceNavbar({
                 type="button" 
                 className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-[color:var(--muted)] hover:bg-white/10 hover:text-[color:var(--text)]" 
                 onClick={() => onSearchOpen(true)}
+                aria-label="Open search"
               >
                 <Search className="h-3.5 w-3.5" />
               </button>
@@ -319,11 +346,11 @@ export function WorkspaceNavbar({
       </div>
 
       <div className={cn("flex items-center gap-2 justify-self-end", isSearchOpen && "max-md:hidden")}>
-        <button ref={notificationsButtonRef} type="button" onClick={onOpenNotifications} className="relative flex h-10 w-10 items-center justify-center rounded-full border border-[color:var(--nav-glass-border)] bg-[color:var(--surface-low)]/75 text-[color:var(--muted)] hover:bg-white/10 hover:text-[color:var(--text)]" aria-label="Notifications">
+        <button ref={notificationsButtonRef} type="button" onClick={onOpenNotifications} className="relative flex h-10 w-10 items-center justify-center rounded-full border border-[color:var(--nav-glass-border)] bg-[color:var(--surface-low)]/75 text-[color:var(--muted)] hover:bg-white/10 hover:text-[color:var(--text)]" aria-label={upcomingCount > 0 ? `Notifications, ${upcomingCount} unread` : 'Notifications'}>
           <Bell className="h-4 w-4" />
-          {upcomingCount > 0 ? <span className="absolute -right-1 -top-1 rounded-full bg-[color:var(--accent)] px-1.5 py-0.5 text-[10px] font-semibold text-white">{upcomingCount}</span> : null}
+          {upcomingCount > 0 ? <span className="absolute -right-1 -top-1 rounded-full bg-[color:var(--accent)] px-1.5 py-0.5 text-[10px] font-semibold text-white">{upcomingCount > 99 ? '99+' : upcomingCount}</span> : null}
         </button>
-        <button type="button" onClick={onOpenAi} className="inline-flex h-10 items-center justify-center gap-2 rounded-full border border-[color:var(--nav-glass-border)] bg-gradient-to-r from-[color:var(--accent)]/85 to-[color:var(--accent-2)]/85 px-4 max-md:w-10 max-md:px-0 text-sm font-semibold text-white shadow-[0_8px_18px_rgba(99,102,241,0.35)] hover:brightness-110">
+        <button type="button" onClick={onOpenAi} aria-label="Open AI assistant" className="inline-flex h-10 items-center justify-center gap-2 rounded-full border border-[color:var(--nav-glass-border)] bg-gradient-to-r from-[color:var(--accent)]/85 to-[color:var(--accent-2)]/85 px-4 max-md:w-10 max-md:px-0 text-sm font-semibold text-white shadow-[0_8px_18px_rgba(99,102,241,0.35)] hover:brightness-110">
           <Sparkles className="h-4 w-4 shrink-0" />
           <span className="hidden md:inline">Say Hello</span>
         </button>

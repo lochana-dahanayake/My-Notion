@@ -66,6 +66,21 @@ const eventSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now },
 });
 
+// Weekly timetable slot (repeats every week on dayOfWeek, 0 = Sunday)
+const timetableEntrySchema = new mongoose.Schema(
+  {
+    id: { type: String, required: true },
+    moduleId: { type: String, required: true },
+    kind: { type: String, enum: ['lecture', 'lab', 'tutorial'], default: 'lecture' },
+    dayOfWeek: { type: Number, min: 0, max: 6, required: true },
+    startTime: { type: String, required: true },
+    endTime: { type: String, required: true },
+    reminderMinutes: { type: Number, default: -1 },
+    room: { type: String },
+  },
+  { _id: false }
+);
+
 // Global Chat History Schema
 const globalChatSchema = new mongoose.Schema({
   id: { type: String, required: true },
@@ -82,6 +97,7 @@ const workspaceSchema = new mongoose.Schema({
   modules: [moduleSchema],
   tasks: [taskSchema],
   events: [eventSchema],
+  timetableEntries: [timetableEntrySchema],
   readNotificationIds: [{ type: String }],
   globalChat: globalChatSchema,
   createdAt: { type: Date, default: Date.now },

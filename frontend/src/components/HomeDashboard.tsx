@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { apiFetch } from '../lib/api';
 import {
   BookOpen,
   Calendar,
@@ -32,6 +33,39 @@ interface HomeDashboardProps {
   className?: string;
 }
 
+type HealthState = 'checking' | 'ok' | 'degraded' | 'offline';
+
+/** Asks the backend whether it and its database are working. */
+function useServiceHealth() {
+  const [health, setHealth] = useState<HealthState>('checking');
+  useEffect(() => {
+    let cancelled = false;
+    const check = async () => {
+      try {
+        const response = await apiFetch('/api/health');
+        const data = await response.json().catch(() => null);
+        if (!cancelled) setHealth(response.ok && data?.database === 'ok' ? 'ok' : 'degraded');
+      } catch {
+        if (!cancelled) setHealth('offline');
+      }
+    };
+    void check();
+    const timer = window.setInterval(check, 60_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, []);
+  return health;
+}
+
+const HEALTH_DISPLAY: Record<HealthState, { label: string; text: string; dot: string }> = {
+  checking: { label: 'Checking services…', text: 'text-[color:var(--muted)]', dot: 'bg-[color:var(--muted)]' },
+  ok: { label: 'All services online', text: 'text-emerald-400', dot: 'bg-emerald-400 animate-pulse' },
+  degraded: { label: 'Database unavailable. Changes may not save right now.', text: 'text-amber-300', dot: 'bg-amber-300' },
+  offline: { label: "Can't reach the server. Check your connection.", text: 'text-rose-300', dot: 'bg-rose-400' },
+};
+
 export function HomeDashboard({
   state,
   recentPage,
@@ -46,6 +80,8 @@ export function HomeDashboard({
     () => state.modules.reduce((sum, module) => sum + module.files.length, 0),
     [state.modules]
   );
+  const health = useServiceHealth();
+  const healthDisplay = HEALTH_DISPLAY[health];
   const isEmptyWorkspace = state.modules.length === 0 && state.tasks.length === 0 && state.events.length === 0;
 
   const upcomingEventCount = useMemo(() => {
@@ -179,9 +215,9 @@ export function HomeDashboard({
           <p className="text-sm font-semibold uppercase tracking-[0.16em] text-[color:var(--muted)]">
             System status
           </p>
-          <p className="mt-2 flex items-center gap-2 text-base font-semibold text-emerald-400">
-            <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-            All services online
+          <p className={cn('mt-2 flex items-center gap-2 text-base font-semibold', healthDisplay.text)} role="status">
+            <span className={cn('h-2 w-2 shrink-0 rounded-full', healthDisplay.dot)} />
+            {healthDisplay.label}
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             {AI_MODELS.map((model) => (
@@ -189,7 +225,7 @@ export function HomeDashboard({
                 key={model.id}
                 className="inline-flex items-center gap-2 rounded-full border border-[color:var(--border)] bg-[color:var(--surface-med)]/50 px-3 py-1.5 text-sm text-[color:var(--text)]"
               >
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                <span className={cn('h-1.5 w-1.5 rounded-full', health === 'ok' ? 'bg-emerald-400' : 'bg-[color:var(--muted)]')} />
                 {model.label}
                 <span className="text-xs text-[color:var(--muted)]">{model.badge}</span>
               </span>

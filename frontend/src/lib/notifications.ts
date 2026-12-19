@@ -1,4 +1,4 @@
-import { addDays, format, formatDistanceToNowStrict, isAfter, isBefore, isSameDay, parseISO, subMinutes } from 'date-fns';
+import { addDays, endOfDay, format, formatDistanceToNowStrict, isBefore, isSameDay, parseISO, subMinutes } from 'date-fns';
 import { Event, Module, Task } from '../types';
 
 export type WorkspaceTab = 'home' | 'academic' | 'personal' | 'timetable' | 'calendar' | 'settings' | 'profile' | 'notifications';
@@ -18,6 +18,16 @@ export interface WorkspaceNotificationItem {
   dueAt: Date;
   severity: WorkspaceNotificationSeverity;
   isRead: boolean;
+}
+
+/** How far ahead calendar and timetable reminders are listed. */
+const EVENT_LOOKAHEAD_DAYS = 7;
+
+/** A date-only due date ("2026-12-20") means "by the end of that day", not midnight. */
+function taskDueAt(value: string) {
+  const parsed = safeParseDate(value);
+  if (!parsed) return null;
+  return /^\d{4}-\d{2}-\d{2}$/.test(value.trim()) ? endOfDay(parsed) : parsed;
 }
 
 function safeParseDate(value: string) {
@@ -46,10 +56,15 @@ function formatWhen(date: Date, now: Date) {
   return `${dateLabel} · ${timeLabel}`;
 }
 
-function formatRelativeDue(date: Date, now: Date) {
+function formatRelativeDue(date: Date, now: Date, dateOnly = false) {
   const diffMinutes = Math.round((date.getTime() - now.getTime()) / 60000);
   if (diffMinutes < 0) {
     return `Overdue by ${formatDistanceToNowStrict(date, { addSuffix: false })}`;
+  }
+  if (dateOnly) {
+    if (isSameDay(date, now)) return 'Due today';
+    if (isSameDay(date, addDays(now, 1))) return 'Due tomorrow';
+    return `Due ${format(date, 'EEE, MMM d')}`;
   }
   if (diffMinutes < 60) {
     return `In ${Math.max(1, diffMinutes)} min`;
@@ -82,8 +97,9 @@ export function buildWorkspaceNotifications({
 
   for (const task of tasks) {
     if (task.done || !task.dueDate) continue;
-    const dueAt = safeParseDate(task.dueDate);
+    const dueAt = taskDueAt(task.dueDate);
     if (!dueAt) continue;
+    const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(task.dueDate.trim());
 
     const module = task.moduleId ? modules.find((entry) => entry.id === task.moduleId) : null;
     const id = `task-${task.id}`;
@@ -92,7 +108,7 @@ export function buildWorkspaceNotifications({
       kind: 'task',
       title: task.title,
       subtitle: module ? `${module.code} · Task reminder` : 'Task reminder',
-      detail: formatRelativeDue(dueAt, now),
+      detail: formatRelativeDue(dueAt, now, dateOnly),
       targetTab: module ? 'academic' : 'personal',
       moduleId: module?.id ?? null,
       dueAt,
@@ -104,6 +120,10 @@ export function buildWorkspaceNotifications({
   for (const event of events) {
     const startAt = safeParseDate(event.startTime);
     if (!startAt) continue;
+    // Finished events, and events more than a week away, are not reminders yet.
+    const endAt = (event.endTime && safeParseDate(event.endTime)) || startAt;
+    if (isBefore(endAt, now)) continue;
+    if (startAt.getTime() > addDays(now, EVENT_LOOKAHEAD_DAYS).getTime()) continue;
 
     const leadMinutes = event.reminderMinutes === null || event.reminderMinutes < 0 ? null : Math.max(0, event.reminderMinutes ?? 15);
     if (leadMinutes === null) continue;
@@ -120,7 +140,8 @@ export function buildWorkspaceNotifications({
       detail: formatWhen(startAt, now),
       targetTab: 'calendar',
       dueAt: notifyAt,
-      severity: getSeverity(notifyAt, now),
+      // An event under way (or whose reminder time passed) is happening today, not "overdue".
+      severity: isBefore(notifyAt, now) ? 'today' : getSeverity(notifyAt, now),
       isRead: readNotificationIds.includes(id),
     });
   }

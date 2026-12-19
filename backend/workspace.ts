@@ -125,4 +125,35 @@ export function pickEventUpdates(body: any) {
   return updates;
 }
 
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const TIMETABLE_KINDS = ['lecture', 'lab', 'tutorial'];
+
+/** A full timetable as sent by the client; invalid slots are dropped. */
+export function sanitizeTimetableEntries(raw: unknown) {
+  if (!Array.isArray(raw)) return null;
+  const seen = new Set<string>();
+  return raw.slice(0, 300).flatMap((entry: any) => {
+    const id = str(entry?.id, 100);
+    const moduleId = str(entry?.moduleId, 100);
+    const dayOfWeek = Number(entry?.dayOfWeek);
+    const startTime = str(entry?.startTime, 5);
+    const endTime = str(entry?.endTime, 5);
+    if (!id || seen.has(id) || !moduleId) return [];
+    if (!Number.isInteger(dayOfWeek) || dayOfWeek < 0 || dayOfWeek > 6) return [];
+    if (!startTime || !endTime || !TIME_RE.test(startTime) || !TIME_RE.test(endTime) || endTime <= startTime) return [];
+    seen.add(id);
+    const reminder = Number(entry?.reminderMinutes);
+    return [{
+      id,
+      moduleId,
+      kind: TIMETABLE_KINDS.includes(entry?.kind) ? entry.kind : 'lecture',
+      dayOfWeek,
+      startTime,
+      endTime,
+      reminderMinutes: Number.isFinite(reminder) && reminder >= -1 ? Math.min(reminder, 10080) : -1,
+      room: str(entry?.room, 100),
+    }];
+  });
+}
+
 export { MODULE_COLORS, EVENT_COLORS };

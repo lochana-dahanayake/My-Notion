@@ -37,6 +37,7 @@ const LOCAL_CONV_KEY = 'myNotion.globalChats';
 const LOCAL_ACTIVE_KEY = 'myNotion.globalChat.activeId';
 const LOCAL_DRAWER_WIDTH_KEY = 'myNotion.globalChat.drawerWidth';
 const LOCAL_MODEL_KEY = 'myNotion.globalChat.model';
+const MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024;
 let didSeedInitialChatThisLoad = false;
 
 function readSessions(): ChatSession[] {
@@ -52,7 +53,17 @@ function readSessions(): ChatSession[] {
 
 function writeSessions(sessions: ChatSession[]) {
   try {
-    localStorage.setItem(LOCAL_CONV_KEY, JSON.stringify(sessions));
+    // Keep attachment names only: base64 file data would quickly fill localStorage
+    // and make every later save fail.
+    const slim = sessions.map((session) => ({
+      ...session,
+      history: (session.history || []).map((message) =>
+        message.attachments
+          ? { ...message, attachments: message.attachments.map((att) => ({ name: att.name, type: att.type, data: '' })) }
+          : message
+      ),
+    }));
+    localStorage.setItem(LOCAL_CONV_KEY, JSON.stringify(slim));
   } catch {
     // ignore storage failures
   }
@@ -115,6 +126,15 @@ export function GlobalChat({ onClose, state, saveGlobalChatMessage, refreshWorks
     }
   });
   const [activeHistory, setActiveHistory] = React.useState<ChatMessage[]>([]);
+  const [attachmentError, setAttachmentError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
   const { setTheme } = useTheme();
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const scrollRef = React.useRef<HTMLDivElement>(null);
@@ -152,8 +172,13 @@ export function GlobalChat({ onClose, state, saveGlobalChatMessage, refreshWorks
   }, []);
 
   const startFreshConversation = React.useCallback(() => {
+    const existing = readSessions();
+    // Reuse an empty chat at the top instead of piling up empty ones.
+    if (existing[0] && (existing[0].history || []).length === 0) {
+      persistConversations(existing, existing[0].id, []);
+      return existing[0];
+    }
     const fresh = createSession();
-    const existing = readSessions().filter((session) => session.id !== fresh.id);
     persistConversations([fresh, ...existing], fresh.id, []);
     return fresh;
   }, [persistConversations]);
@@ -275,6 +300,8 @@ export function GlobalChat({ onClose, state, saveGlobalChatMessage, refreshWorks
   }, []);
 
   const handleDeleteConversation = React.useCallback((sessionId: string) => {
+    const target = conversations.find((session) => session.id === sessionId);
+    if (target && (target.history || []).length > 0 && !confirm(`Delete the chat "${target.title || 'New chat'}"?`)) return;
     setConversations((prev) => {
       const next = prev.filter((session) => session.id !== sessionId);
       writeSessions(next);
@@ -291,7 +318,7 @@ export function GlobalChat({ onClose, state, saveGlobalChatMessage, refreshWorks
 
       return next;
     });
-  }, [activeConvId]);
+  }, [activeConvId, conversations]);
 
   const handleSend = async () => {
     if ((!input.trim() && attachments.length === 0) || isLoading) return;
@@ -304,13 +331,10 @@ export function GlobalChat({ onClose, state, saveGlobalChatMessage, refreshWorks
       attachments: attachments.length > 0 ? [...attachments] : undefined,
     };
 
-    if (!activeConversation) {
-      const fresh = startFreshConversation();
-      setActiveConvId(fresh.id);
-      setActiveHistory([]);
-    }
+    // Always send into a real conversation, creating one if none is selected.
+    const conversationId = activeConversation ? activeConversation.id : startFreshConversation().id;
 
-    const currentHistory = activeHistory;
+    const currentHistory = activeConversation ? activeHistory : [];
     const currentInput = input;
     const currentAttachments = [...attachments];
 
@@ -320,10 +344,10 @@ export function GlobalChat({ onClose, state, saveGlobalChatMessage, refreshWorks
 
     const nextUserHistory = [...currentHistory, userMessage];
     setActiveHistory(nextUserHistory);
-    if (activeConvId) {
-      updateConversation(activeConvId, (session) => ({
+    {
+      updateConversation(conversationId, (session) => ({
         ...session,
-        title: session.title === 'New chat' ? summarizeTitle(currentInput) : session.title,
+        title: session.title === 'New chat' ? summarizeTitle(currentInput || currentAttachments[0]?.name || '') : session.title,
         history: [...(session.history || []), userMessage],
         updatedAt: new Date().toISOString(),
       }));
@@ -359,7 +383,10 @@ export function GlobalChat({ onClose, state, saveGlobalChatMessage, refreshWorks
         }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(typeof data?.error === 'string' ? data.error : 'The assistant could not answer. Try again.');
+      }
 
       if (data.action === 'switch_theme' && typeof data.theme === 'string' && isThemeId(data.theme)) {
         setTheme(data.theme);
@@ -374,7 +401,7 @@ export function GlobalChat({ onClose, state, saveGlobalChatMessage, refreshWorks
       const modelMessage: ChatMessage = {
         id: uuidv4(),
         role: 'model',
-        text: data.text || 'Sorry, I encountered an error.',
+        text: data.text || 'The assistant returned an empty answer. Try asking again.',
         timestamp: new Date().toISOString(),
       };
 
@@ -382,16 +409,25 @@ export function GlobalChat({ onClose, state, saveGlobalChatMessage, refreshWorks
 
       const nextHistory = [...nextUserHistory, modelMessage];
       setActiveHistory(nextHistory);
-      if (activeConvId) {
-        updateConversation(activeConvId, (session) => ({
-          ...session,
-          history: [...(session.history || []), modelMessage],
-          updatedAt: new Date().toISOString(),
-        }));
-      }
+      updateConversation(conversationId, (session) => ({
+        ...session,
+        history: [...(session.history || []), modelMessage],
+        updatedAt: new Date().toISOString(),
+      }));
 
     } catch (error) {
       console.error(error);
+      const text =
+        error instanceof TypeError
+          ? '⚠️ Could not reach the server. Check your connection and try again.'
+          : `⚠️ ${error instanceof Error ? error.message : 'Something went wrong. Try again.'}`;
+      const errorMessage: ChatMessage = { id: uuidv4(), role: 'model', text, timestamp: new Date().toISOString() };
+      setActiveHistory([...nextUserHistory, errorMessage]);
+      updateConversation(conversationId, (session) => ({
+        ...session,
+        history: [...(session.history || []), errorMessage],
+        updatedAt: new Date().toISOString(),
+      }));
     } finally {
       setIsLoading(false);
     }
@@ -641,6 +677,11 @@ export function GlobalChat({ onClose, state, saveGlobalChatMessage, refreshWorks
             </div>
 
             <div className="border-t border-[color:var(--border)] px-4 py-3 shrink-0 bg-[color:var(--surface-low)]/70 backdrop-blur-sm will-change-transform transform-gpu pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+              {attachmentError && (
+                <p role="alert" className="mb-2 rounded-xl border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+                  {attachmentError}
+                </p>
+              )}
               {attachments.length > 0 && (
                 <div className="mb-3 flex flex-wrap gap-2 px-1">
                   {attachments.map((att, index) => (
@@ -648,6 +689,8 @@ export function GlobalChat({ onClose, state, saveGlobalChatMessage, refreshWorks
                       {att.type.startsWith('image/') ? <ImageIcon className="h-3.5 w-3.5 text-[color:var(--accent)]" /> : <Paperclip className="h-3.5 w-3.5 text-[color:var(--accent)]" />}
                       <span className="max-w-[120px] truncate font-medium text-xs">{att.name}</span>
                       <button
+                        type="button"
+                        aria-label={`Remove ${att.name}`}
                         onClick={() => setAttachments((prev) => prev.filter((_, currentIndex) => currentIndex !== index))}
                         className="ml-1 rounded-full p-0.5 text-[color:var(--muted)] transition-all duration-150 ease hover:bg-[color:var(--surface-med)] hover:text-[color:var(--text)]"
                       >
@@ -665,7 +708,12 @@ export function GlobalChat({ onClose, state, saveGlobalChatMessage, refreshWorks
                   onChange={(event) => {
                     const files = event.target.files;
                     if (!files) return;
+                    setAttachmentError(null);
                     Array.from(files).forEach((file) => {
+                      if (file.size > MAX_ATTACHMENT_BYTES) {
+                        setAttachmentError(`"${file.name}" is larger than 8 MB.`);
+                        return;
+                      }
                       const reader = new FileReader();
                       reader.onload = (loadEvent) => {
                         const base64 = loadEvent.target?.result as string;
@@ -687,6 +735,7 @@ export function GlobalChat({ onClose, state, saveGlobalChatMessage, refreshWorks
                   onClick={() => fileInputRef.current?.click()}
                   className="icon-btn shrink-0 bg-[color:var(--surface-med)] border border-[color:var(--border)] text-[color:var(--muted)] hover:text-[color:var(--text)] hover:bg-[color:var(--surface-high)]"
                   title="Attach images or slides"
+                  aria-label="Attach files"
                 >
                   <Plus className="h-4.5 w-4.5" />
                 </button>
@@ -699,6 +748,7 @@ export function GlobalChat({ onClose, state, saveGlobalChatMessage, refreshWorks
                   />
                   <button
                     type="submit"
+                    aria-label="Send message"
                     disabled={isLoading || (!input.trim() && attachments.length === 0)}
                     className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[color:var(--accent)] text-[color:var(--on-accent)] transition-all duration-150 ease hover:scale-[1.02] disabled:pointer-events-none disabled:opacity-50"
                   >

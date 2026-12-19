@@ -70,7 +70,7 @@ export function TaskList({ tasks, onToggleTask, onAddTask, onEditTask, onRemoveT
   const handleAddTask = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTaskTitle.trim()) return;
-    onAddTask(newTaskTitle, newTaskDueDate || undefined);
+    onAddTask(newTaskTitle.trim(), newTaskDueDate || undefined);
     setNewTaskTitle('');
     setNewTaskDueDate('');
     setIsAddingTask(false);
@@ -81,26 +81,54 @@ export function TaskList({ tasks, onToggleTask, onAddTask, onEditTask, onRemoveT
     const tomorrow: Task[] = [];
     const upcoming: Task[] = [];
     const noDate: Task[] = [];
+    const completed: Task[] = [];
 
     tasks.forEach(task => {
-      if (!task.dueDate) {
+      const date = task.dueDate ? parseISO(task.dueDate) : null;
+      if (task.done) {
+        completed.push(task);
+      } else if (!date || Number.isNaN(date.getTime())) {
         noDate.push(task);
+      } else if (isToday(date) || isPast(date)) {
+        today.push(task);
+      } else if (isTomorrow(date)) {
+        tomorrow.push(task);
       } else {
-        const date = parseISO(task.dueDate);
-        if (isToday(date) || (isPast(date) && !task.done)) {
-          today.push(task);
-        } else if (isTomorrow(date)) {
-          tomorrow.push(task);
-        } else {
-          upcoming.push(task);
-        }
+        upcoming.push(task);
       }
     });
 
-    return { today, tomorrow, upcoming, noDate };
+    const byDueDate = (a: Task, b: Task) => (a.dueDate || '').localeCompare(b.dueDate || '');
+    today.sort(byDueDate);
+    upcoming.sort(byDueDate);
+    completed.sort((a, b) => byDueDate(b, a));
+
+    return { today, tomorrow, upcoming, noDate, completed };
   };
 
-  const { today, tomorrow, upcoming, noDate } = groupTasks();
+  const { today, tomorrow, upcoming, noDate, completed } = groupTasks();
+
+  const isOverdue = (task: Task) => {
+    if (task.done || !task.dueDate) return false;
+    const date = parseISO(task.dueDate);
+    return !Number.isNaN(date.getTime()) && isPast(date) && !isToday(date);
+  };
+
+  const saveEdit = async (task: Task) => {
+    if (!editingTitle.trim()) return;
+    // An empty string (not undefined) so clearing the date reaches the server.
+    await onEditTask?.(task.id, { title: editingTitle.trim(), dueDate: editingDueDate || '' });
+    setEditingId(null);
+  };
+
+  const editKeyHandler = (task: Task) => (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      void saveEdit(task);
+    } else if (e.key === 'Escape') {
+      setEditingId(null);
+    }
+  };
 
   const renderGroup = (label: string, groupTasks: Task[]) => {
     if (groupTasks.length === 0) return null;
@@ -117,39 +145,47 @@ export function TaskList({ tasks, onToggleTask, onAddTask, onEditTask, onRemoveT
                 type="checkbox"
                 checked={task.done}
                 onChange={() => onToggleTask(task.id)}
+                aria-label={task.done ? `Mark "${task.title}" as not done` : `Mark "${task.title}" as done`}
                 className="mt-1 h-4 w-4 shrink-0 rounded border-subtle text-accent focus:ring-[color:var(--accent)]/40 sm:mt-0"
               />
               <div className="min-w-0 flex-1">
                 {editingId === task.id ? (
                   <div>
-                    <input value={editingTitle} onChange={(e) => setEditingTitle(e.target.value)} className="surface-soft w-full rounded-2xl px-3 py-2 text-sm" />
+                    <input autoFocus aria-label="Task title" value={editingTitle} onChange={(e) => setEditingTitle(e.target.value)} onKeyDown={editKeyHandler(task)} className="surface-soft w-full rounded-2xl px-3 py-2 text-sm" />
                     <div className="mt-2 flex flex-wrap gap-2">
-                      <input type="date" value={editingDueDate} onChange={(e) => setEditingDueDate(e.target.value)} className="surface-soft min-w-[150px] rounded-2xl px-3 py-1 text-sm" />
+                      <input type="date" aria-label="Due date" value={editingDueDate ? editingDueDate.slice(0, 10) : ''} onChange={(e) => setEditingDueDate(e.target.value)} onKeyDown={editKeyHandler(task)} className="surface-soft min-w-[150px] rounded-2xl px-3 py-1 text-sm" />
                     </div>
                   </div>
                 ) : (
-                  <p className={cn('truncate text-sm font-medium', task.done ? 'text-muted line-through' : 'text-[color:var(--text)]')}>
+                  <p title={task.title} className={cn('truncate text-sm font-medium', task.done ? 'text-muted line-through' : 'text-[color:var(--text)]')}>
                     {task.title}
                   </p>
                 )}
               </div>
               {task.dueDate && editingId !== task.id && (
-                <div className="inline-flex items-center gap-1.5 rounded-full border border-subtle surface-soft px-3 py-1.5 text-xs text-muted ml-2">
-                  <CalendarIcon className="h-3.5 w-3.5" /> {format(parseISO(task.dueDate), 'MMM d')}
+                <div
+                  className={cn(
+                    'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs ml-2',
+                    isOverdue(task) ? 'border-rose-500/30 bg-rose-500/10 text-rose-300' : 'border-subtle surface-soft text-muted'
+                  )}
+                >
+                  <CalendarIcon className="h-3.5 w-3.5" />
+                  {Number.isNaN(parseISO(task.dueDate).getTime()) ? task.dueDate : format(parseISO(task.dueDate), 'MMM d')}
+                  {isOverdue(task) && <span className="font-semibold">· Overdue</span>}
                 </div>
               )}
               <div className="ml-auto flex shrink-0 gap-2 self-start sm:self-center">
                 {editingId === task.id ? (
                   <>
-                    <button onClick={async () => { if (editingTitle.trim()) { await (onEditTask?.(task.id, { title: editingTitle, dueDate: editingDueDate || undefined }) ); setEditingId(null); } }} className="btn-primary">Save</button>
+                    <button onClick={() => void saveEdit(task)} className="btn-primary">Save</button>
                     <button onClick={() => setEditingId(null)} className="btn-secondary">Cancel</button>
                   </>
                 ) : (
                   <>
-                    <button onClick={() => { setEditingId(task.id); setEditingTitle(task.title); setEditingDueDate(task.dueDate || ''); }} className="surface-soft icon-btn text-muted hover:bg-[color:var(--surface-strong)]">
+                    <button aria-label={`Edit "${task.title}"`} title="Edit" onClick={() => { setEditingId(task.id); setEditingTitle(task.title); setEditingDueDate(task.dueDate || ''); }} className="surface-soft icon-btn text-muted hover:bg-[color:var(--surface-strong)]">
                       <Edit3 className="h-4 w-4" />
                     </button>
-                    <button onClick={() => onRemoveTask?.(task.id)} className="surface-soft icon-btn text-muted hover:bg-[color:var(--surface-strong)]">
+                    <button aria-label={`Delete "${task.title}"`} title="Delete" onClick={() => onRemoveTask?.(task.id)} className="surface-soft icon-btn text-muted hover:bg-[color:var(--surface-strong)] hover:text-rose-300">
                       <Trash2 className="h-4 w-4" />
                     </button>
                   </>
@@ -185,11 +221,14 @@ export function TaskList({ tasks, onToggleTask, onAddTask, onEditTask, onRemoveT
         {showTaskGroups && renderGroup("Tomorrow", tomorrow)}
         {showTaskGroups && renderGroup("Upcoming", upcoming)}
         {showTaskGroups && renderGroup("No Date", noDate)}
+        {showTaskGroups && renderGroup("Completed", completed)}
 
         {showAddControls && isAddingTask ? (
           <form ref={dateRef} onSubmit={handleAddTask} className="surface rounded-3xl p-4 mt-2">
             <input
               autoFocus
+              aria-label="New task title"
+              maxLength={500}
               value={newTaskTitle}
               onChange={(e) => setNewTaskTitle(e.target.value)}
               placeholder="What needs to be done?"

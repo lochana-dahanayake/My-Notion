@@ -23,6 +23,8 @@ interface AuthContextValue {
   signUp: (email: string, password: string) => Promise<void>;
   requestPasswordReset: (email: string) => Promise<void>;
   resetPassword: (token: string, password: string) => Promise<void>;
+  updateName: (name: string) => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   signOut: () => void;
 }
 
@@ -132,9 +134,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [postAuth]
   );
 
+  const updateName = useCallback(async (name: string) => {
+    let response: Response;
+    try {
+      response = await apiFetch('/api/auth/me', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+      });
+    } catch {
+      throw new Error('Could not reach the server. Check your connection and try again.');
+    }
+    if (!response.ok) throw new Error(await readError(response, 'Could not update your name.'));
+    const data = await response.json();
+    setUser(data.user);
+  }, []);
+
+  const changePassword = useCallback(
+    (currentPassword: string, newPassword: string) =>
+      postAuth('/api/auth/change-password', { currentPassword, newPassword }, 'Could not change the password.'),
+    [postAuth]
+  );
+
   const value = useMemo<AuthContextValue>(
-    () => ({ status, user, signIn, signUp, requestPasswordReset, resetPassword, signOut }),
-    [status, user, signIn, signUp, requestPasswordReset, resetPassword, signOut]
+    () => ({ status, user, signIn, signUp, requestPasswordReset, resetPassword, updateName, changePassword, signOut }),
+    [status, user, signIn, signUp, requestPasswordReset, resetPassword, updateName, changePassword, signOut]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -27,7 +27,8 @@ function sectionIcon(severity: WorkspaceNotificationItem['severity']) {
 export function NotificationsPage({ items, onOpenItem, onMarkRead, onMarkAllRead }: NotificationsPageProps) {
   const unreadCount = items.filter((item) => !item.isRead).length;
   const grouped = ['overdue', 'today', 'upcoming', 'later'] as const;
-  const recentItems = items.slice(0, 4);
+  // The next few reminders that are not overdue yet.
+  const recentItems = items.filter((item) => item.severity !== 'overdue').slice(0, 4);
 
   return (
     <div className="space-y-5">
@@ -57,6 +58,15 @@ export function NotificationsPage({ items, onOpenItem, onMarkRead, onMarkAllRead
 
       <div className="grid gap-4 xl:grid-cols-[1.2fr_0.8fr]">
         <div className="space-y-4">
+          {items.length === 0 && (
+            <div className="rounded-3xl border border-dashed border-[color:var(--border)] bg-[color:var(--surface-low)] px-6 py-12 text-center">
+              <Bell className="mx-auto h-6 w-6 text-[color:var(--muted)]" />
+              <p className="mt-3 text-sm font-semibold text-[color:var(--text)]">You're all caught up</p>
+              <p className="mx-auto mt-1 max-w-sm text-sm text-[color:var(--muted)]">
+                Tasks with a due date, calendar events with a reminder, and timetable classes with a reminder show up here.
+              </p>
+            </div>
+          )}
           {grouped.map((severity) => {
             const groupItems = items.filter((item) => item.severity === severity);
             if (groupItems.length === 0) return null;
@@ -130,18 +140,23 @@ export function NotificationsPage({ items, onOpenItem, onMarkRead, onMarkAllRead
 
         <div className="space-y-4 rounded-3xl border border-[color:var(--border)] bg-[color:var(--surface-low)] p-3 sm:p-4">
           <div>
-            <p className="text-[10px] uppercase tracking-[0.24em] text-[color:var(--muted)]">Recent reminders</p>
-            <h2 className="mt-1 text-sm font-semibold text-[color:var(--text)]">Latest items</h2>
+            <p className="text-[10px] uppercase tracking-[0.24em] text-[color:var(--muted)]">Coming up</p>
+            <h2 className="mt-1 text-sm font-semibold text-[color:var(--text)]">Next reminders</h2>
           </div>
           <div className="space-y-2">
             {recentItems.length === 0 ? (
-              <div className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface-med)] p-4 text-sm text-[color:var(--muted)]">No reminders yet.</div>
+              <div className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface-med)] p-4 text-sm text-[color:var(--muted)]">Nothing coming up.</div>
             ) : (
               recentItems.map((item) => (
-                <div key={item.id} className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface-med)] p-3">
-                  <p className="text-sm font-semibold text-[color:var(--text)]">{item.title}</p>
+                <button
+                  type="button"
+                  key={item.id}
+                  onClick={() => onOpenItem(item)}
+                  className="w-full rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface-med)] p-3 text-left transition-colors hover:border-[color:var(--border-focus)]/30"
+                >
+                  <p className="truncate text-sm font-semibold text-[color:var(--text)]">{item.title}</p>
                   <p className="text-xs text-[color:var(--muted)]">{item.detail}</p>
-                </div>
+                </button>
               ))
             )}
           </div>

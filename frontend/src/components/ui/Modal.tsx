@@ -36,12 +36,13 @@ export function Modal({
 
   // Support escape key close
   useEffect(() => {
+    if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -63,6 +64,9 @@ export function Modal({
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 15 }}
           transition={{ type: 'spring', stiffness: 350, damping: 28 }}
+          role="dialog"
+          aria-modal="true"
+          aria-label={title}
           className={cn(
             'relative z-10 w-full rounded-[2rem] border border-[color:var(--border)] bg-[color:var(--surface-med)] p-6 shadow-2xl shadow-black/40 focus:outline-none flex flex-col max-h-[90vh] overflow-hidden',
             maxWidthClassName
@@ -76,9 +80,10 @@ export function Modal({
               <h2 className="text-xl font-semibold text-[color:var(--text)] tracking-tight">{title}</h2>
             </div>
             <button
+              type="button"
               onClick={onClose}
               className="h-10 w-10 rounded-full text-[color:var(--muted)] transition-all duration-150 ease hover:bg-[color:var(--surface-low)] hover:text-[color:var(--text)]"
-              aria-label="Close modal"
+              aria-label="Close"
             >
               <X className="h-5 w-5" />
             </button>

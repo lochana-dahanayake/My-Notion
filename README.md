@@ -62,10 +62,10 @@ JWT_SECRET=      # session signing key; generated and stored in MongoDB when emp
 CORS_ORIGINS=    # e.g. https://your-frontend.example
 
 # Password reset emails (optional; see backend/.env.example)
-SMTP_HOST=       # e.g. smtp.gmail.com
+SMTP_HOST=       # e.g. smtp-relay.brevo.com or smtp.gmail.com
 SMTP_PORT=465
 SMTP_USER=
-SMTP_PASS=       # for Gmail, a Google "App password"
+SMTP_PASS=       # Brevo SMTP key, or a Google "App password" for Gmail
 MAIL_FROM=
 APP_URL=         # web app address used in reset links
 ```

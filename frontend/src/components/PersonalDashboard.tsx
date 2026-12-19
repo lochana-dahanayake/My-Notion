@@ -1,7 +1,6 @@
 import React, { useMemo } from 'react';
 import { Task, Event } from '../types';
-import { Calendar, CheckSquare, ArrowRight } from 'lucide-react';
-import { cn } from '../lib/utils';
+import { Calendar, CheckSquare, Circle, Clock } from 'lucide-react';
 import { TaskList } from './TaskList';
 import { format, isAfter, isToday, parseISO, startOfDay } from 'date-fns';
 
@@ -28,12 +27,25 @@ export function PersonalDashboard({
   onRemoveTask
 }: PersonalDashboardProps) {
 
-  const completedCount = tasks.filter((task) => task.done).length;
-  const openCount = tasks.length - completedCount;
+  // This page is about personal tasks: those not tied to a module.
+  const personalTasks = useMemo(() => tasks.filter((task) => !task.moduleId), [tasks]);
+  const completedCount = personalTasks.filter((task) => task.done).length;
+  const openCount = personalTasks.length - completedCount;
+
+  const upcomingEvents = useMemo(() => {
+    const now = Date.now();
+    return events
+      .filter((event) => {
+        const start = new Date(event.startTime).getTime();
+        const end = new Date(event.endTime || event.startTime).getTime();
+        return !Number.isNaN(start) && !Number.isNaN(end) && end >= now;
+      })
+      .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
+  }, [events]);
 
   const upcomingTasks = useMemo(
-    () => tasks
-      .filter((task) => task.moduleId === undefined && task.dueDate && !task.done)
+    () => personalTasks
+      .filter((task) => task.dueDate && !task.done)
       .filter((task) => {
         try {
           const dueDate = parseISO(task.dueDate as string);
@@ -50,7 +62,7 @@ export function PersonalDashboard({
         }
       })
       .slice(0, 6),
-    [tasks]
+    [personalTasks]
   );
 
   return (
@@ -64,11 +76,11 @@ export function PersonalDashboard({
       />
 
       {/* 2. Responsive wrap cards grid */}
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
         {[
           { label: 'Open tasks', value: openCount, icon: CheckSquare },
           { label: 'Completed tasks', value: completedCount, icon: CheckSquare },
-          { label: 'Upcoming events', value: events.length, icon: Calendar },
+          { label: 'Upcoming events', value: upcomingEvents.length, icon: Calendar },
         ].map((stat, index) => (
           <Card key={`${stat.label}-${index}`} spotlight={true} className="card-pad bg-[color:var(--surface-low)]">
             <div className="flex items-center justify-between">
@@ -86,7 +98,7 @@ export function PersonalDashboard({
         {/* Left Column: Personal Checklist */}
         <Card spotlight={false} className="card-pad bg-[color:var(--surface-low)] flex-1 min-w-0 xl:flex-[1.3] xl:basis-0">
           <TaskList
-            tasks={tasks.filter(t => !t.moduleId)}
+            tasks={personalTasks}
             onToggleTask={onToggleTask}
             onAddTask={(title, dueDate) => onAddTask(title, dueDate)}
             onEditTask={onEditTask}
@@ -102,32 +114,62 @@ export function PersonalDashboard({
             Focus Agenda
           </div>
           <Card spotlight={false} className="card-pad bg-[color:var(--surface-low)]">
-            {upcomingTasks.length > 0 ? (
-              <div className="space-y-2">
-                {upcomingTasks.map((task) => (
-                  <button
-                    key={task.id}
-                    onClick={() => onToggleTask(task.id)}
-                    className={cn(
-                      'w-full flex items-center justify-between gap-3 rounded-xl bg-[color:var(--surface-med)] border border-[color:var(--border)] px-4 py-3 text-left transition-all duration-150 ease hover:-translate-y-0.5 hover:border-[color:var(--border-focus)]/30',
-                      task.done ? 'opacity-55' : ''
-                    )}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className={cn('truncate text-sm font-semibold', task.done ? 'text-[color:var(--muted)] line-through' : 'text-[color:var(--text)]')}>
-                        {task.title}
-                      </p>
-                      <p className="mt-0.5 text-xs text-[color:var(--muted)] font-mono">
-                        Due {format(parseISO(task.dueDate as string), 'MMM d, yyyy')}
-                      </p>
+            {upcomingTasks.length > 0 || upcomingEvents.length > 0 ? (
+              <div className="space-y-5">
+                {upcomingTasks.length > 0 && (
+                  <div>
+                    <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-[color:var(--muted)]">Tasks due soon</p>
+                    <div className="space-y-2">
+                      {upcomingTasks.map((task) => (
+                        <button
+                          key={task.id}
+                          onClick={() => onToggleTask(task.id)}
+                          title="Mark as done"
+                          aria-label={`Mark "${task.title}" as done`}
+                          className="group w-full flex items-center gap-3 rounded-xl bg-[color:var(--surface-med)] border border-[color:var(--border)] px-4 py-3 text-left transition-all duration-150 ease hover:border-[color:var(--border-focus)]/30"
+                        >
+                          <span className="relative h-4 w-4 shrink-0 text-[color:var(--muted)] group-hover:text-[color:var(--accent)]">
+                            <Circle className="absolute inset-0 h-4 w-4 transition-opacity group-hover:opacity-0" />
+                            <CheckSquare className="absolute inset-0 h-4 w-4 opacity-0 transition-opacity group-hover:opacity-100" />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-semibold text-[color:var(--text)]" title={task.title}>
+                              {task.title}
+                            </p>
+                            <p className="mt-0.5 text-xs text-[color:var(--muted)]">
+                              {isToday(parseISO(task.dueDate as string)) ? 'Due today' : `Due ${format(parseISO(task.dueDate as string), 'EEE, MMM d')}`}
+                            </p>
+                          </div>
+                        </button>
+                      ))}
                     </div>
-                    <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[color:var(--accent)]" />
-                  </button>
-                ))}
+                  </div>
+                )}
+                {upcomingEvents.length > 0 && (
+                  <div>
+                    <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-[color:var(--muted)]">Upcoming events</p>
+                    <div className="space-y-2">
+                      {upcomingEvents.slice(0, 5).map((event) => (
+                        <div
+                          key={event.id}
+                          className="flex items-center gap-3 rounded-xl bg-[color:var(--surface-med)] border border-[color:var(--border)] px-4 py-3"
+                        >
+                          <Clock className="h-4 w-4 shrink-0 text-[color:var(--accent)]" />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-semibold text-[color:var(--text)]" title={event.title}>{event.title}</p>
+                            <p className="mt-0.5 text-xs text-[color:var(--muted)]">
+                              {format(new Date(event.startTime), 'EEE, MMM d · h:mm a')}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="py-8 text-center text-sm text-[color:var(--muted)]">
-                No upcoming focus tasks due this week.
+                Nothing coming up. Tasks with a due date and calendar events will show here.
               </div>
             )}
           </Card>
