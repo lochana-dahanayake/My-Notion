@@ -2,7 +2,7 @@ import express from 'express';
 import path from 'path';
 import multer from 'multer';
 import cors from 'cors';
-import { GoogleGenAI, FunctionCallingConfigMode, createPartFromFunctionCall, createPartFromFunctionResponse, type FunctionDeclaration } from '@google/genai';
+import { GoogleGenAI, type Content, type FunctionDeclaration, type Part } from '@google/genai';
 import Groq from 'groq-sdk';
 import { createRequire } from 'module';
 import { v4 as uuidv4 } from 'uuid';
@@ -60,10 +60,11 @@ const upload = multer({
   },
 });
 
+// Keep in sync with frontend/src/lib/models.ts. Order = fallback order.
 const MODEL_PROVIDERS = {
-  'llama-3.3-70b-versatile': 'groq',
-  'gemini-2.5-flash': 'gemini',
-  'gemini-3.1-pro': 'gemini',
+  'gemini-3.5-flash-lite': 'gemini',
+  'openai/gpt-oss-120b': 'groq',
+  'gemini-4-helium': 'gemini',
 } as const;
 
 // System prompts for global and module chat (kept as constants for clarity)
@@ -223,14 +224,15 @@ RESTRICTIONS — DO NOT:
 
 type SupportedModel = keyof typeof MODEL_PROVIDERS;
 
-const MODEL_ALIASES: Record<string, SupportedModel> = {
-  'llama 3.3 70b': 'llama-3.3-70b-versatile',
-  'llama 3.3 70b versatile': 'llama-3.3-70b-versatile',
-  'llama': 'llama-3.3-70b-versatile',
-  'gemini flash': 'gemini-2.5-flash',
-  'gemini 2.5 flash': 'gemini-2.5-flash',
-  'gemini 3.1 pro': 'gemini-3.1-pro',
-  'gemini pro': 'gemini-3.1-pro',
+// Not the Groq model: its free tier (8,000 tokens a minute) is too small for
+// requests that need several tool calls.
+const DEFAULT_MODEL: SupportedModel = 'gemini-3.5-flash-lite';
+
+// Ids that older copies of the frontend may still send.
+const RETIRED_MODELS: Record<string, SupportedModel> = {
+  'llama-3.3-70b-versatile': 'gemini-3.5-flash-lite',
+  'gemini-2.5-flash': 'gemini-3.5-flash-lite',
+  'gemini-3.1-pro': 'gemini-4-helium',
 };
 
 type ChatAction =
@@ -245,7 +247,7 @@ type ChatAction =
 
 type ChatReply = {
   text: string;
-  action?: ChatAction;
+  actions: ChatAction[];
 };
 
 const AVAILABLE_THEME_IDS = [
@@ -277,21 +279,6 @@ const THEME_ALIASES: Record<string, string> = {
   ocean: 'nebula-blue',
 };
 
-const MONTH_INDEX: Record<string, number> = {
-  january: 0,
-  february: 1,
-  march: 2,
-  april: 3,
-  may: 4,
-  june: 5,
-  july: 6,
-  august: 7,
-  september: 8,
-  october: 9,
-  november: 10,
-  december: 11,
-};
-
 const CHAT_TOOL_DECLARATIONS: FunctionDeclaration[] = [
   {
     name: 'create_task',
@@ -309,13 +296,13 @@ const CHAT_TOOL_DECLARATIONS: FunctionDeclaration[] = [
   },
   {
     name: 'delete_task',
-    description: 'Delete a task by searching for its title.',
+    description: 'Delete one task by its title, or every task when deleteAll is true.',
     parametersJsonSchema: {
       type: 'object',
       properties: {
-        title: { type: 'string' },
+        title: { type: 'string', description: 'Title of the task to delete. Leave out when deleteAll is true.' },
+        deleteAll: { type: 'boolean', description: 'Only true when the user clearly asked to delete all tasks' },
       },
-      required: ['title'],
       additionalProperties: false,
     },
   },
@@ -410,7 +397,7 @@ const CHAT_TOOL_DECLARATIONS: FunctionDeclaration[] = [
       properties: {
         moduleIdentifier: { type: 'string', description: 'Module id, title, or code' },
         kind: { type: 'string', enum: ['lecture', 'lab', 'tutorial'] },
-        dayOfWeek: { type: 'number', minimum: 0, maximum: 6 },
+        dayOfWeek: { type: 'number', minimum: 0, maximum: 6, description: '0 is Sunday, 6 is Saturday' },
         startTime: { type: 'string', description: 'Start time in HH:MM format' },
         endTime: { type: 'string', description: 'End time in HH:MM format' },
         reminderMinutes: { type: 'number', minimum: 0 },
@@ -429,7 +416,7 @@ const CHAT_TOOL_DECLARATIONS: FunctionDeclaration[] = [
         identifier: { type: 'string', description: 'Timetable entry id or description to search for' },
         moduleIdentifier: { type: 'string', description: 'Optional module id, title, or code' },
         kind: { type: 'string', enum: ['lecture', 'lab', 'tutorial'] },
-        dayOfWeek: { type: 'number', minimum: 0, maximum: 6 },
+        dayOfWeek: { type: 'number', minimum: 0, maximum: 6, description: '0 is Sunday, 6 is Saturday' },
         startTime: { type: 'string', description: 'Start time in HH:MM format' },
         endTime: { type: 'string', description: 'End time in HH:MM format' },
         reminderMinutes: { type: 'number', minimum: 0 },
@@ -457,7 +444,7 @@ const CHAT_TOOL_DECLARATIONS: FunctionDeclaration[] = [
     parametersJsonSchema: {
       type: 'object',
       properties: {
-        dayOfWeek: { type: 'number', minimum: 0, maximum: 6 },
+        dayOfWeek: { type: 'number', minimum: 0, maximum: 6, description: '0 is Sunday, 6 is Saturday' },
         moduleQuery: { type: 'string' },
         kind: { type: 'string', enum: ['lecture', 'lab', 'tutorial'] },
       },
@@ -470,7 +457,7 @@ const CHAT_TOOL_DECLARATIONS: FunctionDeclaration[] = [
     parametersJsonSchema: {
       type: 'object',
       properties: {
-        theme: { type: 'string', description: 'Theme id or theme name from the available themes' },
+        theme: { type: 'string', enum: [...AVAILABLE_THEME_IDS] },
       },
       required: ['theme'],
       additionalProperties: false,
@@ -495,15 +482,6 @@ const CHAT_TOOL_DECLARATIONS: FunctionDeclaration[] = [
         date: { type: 'string', description: 'Optional YYYY-MM-DD date filter' },
         upcoming: { type: 'boolean', description: 'Optional flag to return upcoming events only' },
       },
-      additionalProperties: false,
-    },
-  },
-  {
-    name: 'get_events',
-    description: 'Fetch current events so the AI can reference them.',
-    parametersJsonSchema: {
-      type: 'object',
-      properties: {},
       additionalProperties: false,
     },
   },
@@ -630,33 +608,6 @@ function resolveThemeId(theme: unknown) {
     return themeName.includes(name) || name.includes(themeName);
   });
   return fuzzyTheme?.id ?? null;
-}
-
-function inferAllowedFunctionNames(message: string) {
-  const text = message.toLowerCase();
-  const allowed = new Set<string>();
-
-  if (/(create|add|new).*(task)|task.*(create|add|new)/i.test(text)) allowed.add('create_task');
-  if (/(delete|remove|discard).*(task)|task.*(delete|remove|discard)/i.test(text)) allowed.add('delete_task');
-  if (/(toggle|complete|done|undone|check off).*(task)|task.*(toggle|complete|done|undone|check off)/i.test(text)) allowed.add('toggle_task');
-  if (/(create|add|new|schedule|plan).*(event|calendar|calender|birthday|borthday|meeting|appointment)|event.*(create|add|new|schedule|plan)|\b(birthday|borthday)\b|\badd\b.*\bto\b.*\b(calendar|calender)\b/i.test(text)) {
-    allowed.add('create_event');
-  }
-  if (/(delete|remove|discard).*(event)|event.*(delete|remove|discard)/i.test(text)) allowed.add('delete_event');
-  if (/(create|add|new).*(module)|module.*(create|add|new)/i.test(text)) allowed.add('create_module');
-  if (/(edit|update|change|rename).*(module)|module.*(edit|update|change|rename)/i.test(text)) allowed.add('update_module');
-  if (/(delete|remove|discard).*(module)|module.*(delete|remove|discard)|delete all academic modules|delete all modules/i.test(text)) allowed.add('delete_module');
-  if (/(create|add|new|schedule).*(timetable|class slot|class slots|session|lecture|lab|tutorial)|(?:lecture|lab|tutorial).*(create|add|new|schedule)/i.test(text)) allowed.add('create_timetable_entry');
-  if (/(edit|update|change|move).*(timetable|class slot|class slots|session|lecture|lab|tutorial)|(?:timetable|class slot|class slots|session|lecture|lab|tutorial).*(edit|update|change|move)/i.test(text)) allowed.add('update_timetable_entry');
-  if (/(delete|remove|discard).*(timetable|class slot|class slots|session|lecture|lab|tutorial)|(?:timetable|class slot|class slots|session|lecture|lab|tutorial).*(delete|remove|discard)/i.test(text)) allowed.add('delete_timetable_entry');
-  if (/(timetable|schedule|class\s*slot|class\s*slots|lecture|lab|tutorial|session)|\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\bwhat\s+(?:sessions?|classes?|slots?)\b|\bwhen\s+is\b|\bwhat\s+do\s+i\s+have\b|\bdo\s+i\s+have\b/i.test(text)) allowed.add('get_timetable');
-  if (/(theme|color|palette|switch|change look|change theme)/i.test(text) || /\b(different|another)\s+one\b/i.test(text)) {
-    allowed.add('switch_theme');
-  }
-  if (/\b(get|show|list|see).*(task|tasks)\b/i.test(text) || /\bwhat\s+tasks?\b/i.test(text) || /\bdo\s+i\s+have\s+any\s+tasks?\b/i.test(text)) allowed.add('get_tasks');
-  if (/\b(get|show|list|see).*(event|events|calendar)\b/i.test(text) || /\bwhat\s+events?\b/i.test(text) || /\bdo\s+i\s+have\s+any\s+events?\b/i.test(text) || /\bany\s+events?\b/i.test(text)) allowed.add('get_events');
-
-  return allowed.size > 0 ? Array.from(allowed) : undefined;
 }
 
 async function executeChatTool(name: string, args: Record<string, unknown>, runtimeContext: ChatRuntimeContext = {}) {
@@ -1034,67 +985,16 @@ function getGroqClient() {
 }
 
 function safeModel(model: unknown): SupportedModel {
-  if (typeof model === 'string') {
-    const trimmed = model.trim();
-    if (trimmed in MODEL_PROVIDERS) {
-      return trimmed as SupportedModel;
-    }
+  const requested = typeof model === 'string' ? model.trim() : '';
+  if (requested in MODEL_PROVIDERS) return requested as SupportedModel;
 
-    const normalized = trimmed.toLowerCase().replace(/[._]+/g, ' ').replace(/\s+/g, ' ').trim();
-    const alias = MODEL_ALIASES[normalized];
-    if (alias) {
-      console.warn(`[AI] resolved model alias "${trimmed}" -> "${alias}"`);
-      return alias;
-    }
-  }
-
-  console.warn(`[AI] unknown model "${String(model)}"; falling back to llama-3.3-70b-versatile`);
-  return 'llama-3.3-70b-versatile';
+  const replacement = RETIRED_MODELS[requested] ?? DEFAULT_MODEL;
+  console.warn(`[AI] model "${requested}" is not available; using ${replacement}`);
+  return replacement;
 }
 
-function transcript(history: any[] = []) {
-  return history
-    .map((msg) => `${msg.role === 'user' ? 'User' : 'Assistant'}: ${msg.text}`)
-    .join('\n');
-}
-
-function mockResponse(message: string, model: SupportedModel, contextLabel: string) {
-  return {
-    role: 'model',
-    text: `Mock response for ${contextLabel} using ${model}. Add your API key in backend/.env when you're ready, then I can answer for real.\n\nYou said: ${message}`,
-  };
-}
-
-function parseTimeTo24Hour(input: string): string | null {
-  const normalized = input.trim().toLowerCase();
-  const match = normalized.match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i);
-  if (!match) return null;
-
-  let hours = Number(match[1]);
-  const minutes = match[2] ? match[2].padStart(2, '0') : '00';
-  const period = match[3].toLowerCase();
-
-  if (period === 'pm' && hours < 12) hours += 12;
-  if (period === 'am' && hours === 12) hours = 0;
-
-  return `${String(hours).padStart(2, '0')}:${minutes}`;
-}
-
-function resolveTomorrowDate(base = new Date()) {
-  const tomorrow = new Date(base);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  tomorrow.setHours(0, 0, 0, 0);
-  return tomorrow;
-}
-
-function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function matchesDayName(dateText: string, target: Date) {
-  const normalized = dateText.toLowerCase();
-  const day = target.toLocaleDateString(undefined, { weekday: 'long' }).toLowerCase();
-  return normalized.includes(day);
+function isImage(attachment: any) {
+  return String(attachment?.type ?? '').startsWith('image/') && typeof attachment?.data === 'string';
 }
 
 function formatTaskDueDate(value?: string | null) {
@@ -1104,329 +1004,185 @@ function formatTaskDueDate(value?: string | null) {
   return date.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: date.getHours() || date.getMinutes() ? '2-digit' as const : undefined, minute: date.getHours() || date.getMinutes() ? '2-digit' as const : undefined });
 }
 
-function extractTaskTitleHint(message: string): string | null {
-  const normalized = message.toLowerCase();
-  const patterns = [
-    /(?:task|todo|to-do|task called|task named|edit task|update task|delete task|remove task|complete task|finish task)\s+(?:called\s+|named\s+)?(.+?)(?:\s+(?:due|by|at|on|time|from|to|tomorrow|today|please|thanks|for|with)\b|[?.!,]|$)/i,
-    /(?:the\s+)?(.+?)\s+task(?:\s|$)/i,
-  ];
+const MAX_TOOL_ROUNDS = 6;
 
-  for (const pattern of patterns) {
-    const match = normalized.match(pattern);
-    const title = match?.[1]?.trim();
-    if (title) {
-      return title.replace(/^['"`]+|['"`]+$/g, '').trim();
-    }
-  }
+type ModelRunParams = {
+  model: SupportedModel;
+  systemInstruction: string;
+  history: any[];
+  message: string;
+  attachments: any[];
+  toolDeclarations: FunctionDeclaration[];
+  runtimeContext: ChatRuntimeContext;
+};
 
-  return null;
-}
-
-async function buildLocalFallbackText(message: string, contextLabel: string, history: any[] = []): Promise<string> {
-  const trimmed = message.trim();
-  const normalized = trimmed.toLowerCase();
-  const recentTranscript = history
-    .slice(-6)
-    .map((entry) => `${String(entry?.role ?? '').toLowerCase()}: ${String(entry?.text ?? '')}`)
-    .join('\n')
-    .toLowerCase();
-
-  const lastThemeMatch = recentTranscript.match(/switched the app theme to ([a-z\s-]+)/i) || recentTranscript.match(/switched your app theme to ([a-z\s-]+)/i);
-  const lastTheme = lastThemeMatch?.[1]?.trim();
-
-  const themeOrder = ['Nebula Blue', 'Midnight Violet', 'Emerald Pulse', 'Crimson Noir', 'Sunset Synthwave', 'Obsidian Gold', 'Aurora Dream'];
-  const nextTheme = (() => {
-    if (!lastTheme) return 'Sunset Synthwave';
-    const index = themeOrder.findIndex((theme) => theme.toLowerCase() === lastTheme.toLowerCase());
-    if (index === -1) return 'Sunset Synthwave';
-    return themeOrder[(index + 1) % themeOrder.length];
-  })();
-
-  if (/change.*(again|different one|another one)|different one|another one|change again/i.test(normalized)) {
-    return `I switched the app theme to ${nextTheme}.`;
-  }
-
-  if (/it\s+near\s+india|is it near india|near india/i.test(normalized)) {
-    if (/sri lanka/.test(recentTranscript) || /sri lanka/.test(normalized)) {
-      return 'Yes, Sri Lanka is near India across the Palk Strait.';
-    }
-  }
-
-  if (/what about that|and the previous one|previous one|that one/i.test(normalized) && /theme/.test(recentTranscript)) {
-    return `I switched the app theme to ${nextTheme}.`;
-  }
-
-  const workspace = await getOrCreateWorkspace();
-
-  if (/(delete|remove|clear).*(all|everything).*(task|tasks)|clear my tasks|delete all my tasks|remove all my tasks/i.test(normalized)) {
-    const removedCount = workspace.tasks.length;
-    workspace.tasks = [];
-    await workspace.save();
-    return removedCount === 0 ? 'You do not have any tasks to delete.' : `I deleted all ${removedCount} of your tasks.`;
-  }
-
-  if (/(what|which).*(task|tasks).*(tomorrow|next day)|tasks?.*tomorrow|tomorrow.*tasks|what are the tasks i have tomorrow/i.test(normalized)) {
-    const tomorrow = resolveTomorrowDate();
-    const tomorrowKey = tomorrow.toISOString().slice(0, 10);
-    const tasksForTomorrow = workspace.tasks.filter((task: any) => {
-      if (!task.dueDate) return false;
-      const dueDate = new Date(task.dueDate);
-      if (Number.isNaN(dueDate.getTime())) return false;
-      return dueDate.toISOString().slice(0, 10) === tomorrowKey;
-    });
-
-    if (tasksForTomorrow.length === 0) {
-      return 'You do not have any tasks due tomorrow.';
-    }
-
-    return `You have ${tasksForTomorrow.length} task${tasksForTomorrow.length === 1 ? '' : 's'} due tomorrow: ${tasksForTomorrow.map((task: any) => task.title).join(', ')}.`;
-  }
-
-  if (/(edit|update|change|move).*(task).*(time|due|deadline)|set.*task.*time/i.test(normalized)) {
-    const explicitTitle = trimmed.match(/(?:edit|update|change|move)(?:\s+the)?\s+(.+?)\s+task(?:\s|$)/i)?.[1]?.trim() ?? null;
-    const titleHint = explicitTitle ?? extractTaskTitleHint(trimmed);
-    const matchingTask = titleHint
-      ? findBestMatch(workspace.tasks as any[], titleHint, (item: any) => item.title)
-      : null;
-    const directMatch = explicitTitle
-      ? null
-      : workspace.tasks.find((task: any) => normalized.includes(String(task.title ?? '').toLowerCase()));
-    const taskToUpdate = matchingTask ?? directMatch ?? null;
-
-    if (taskToUpdate) {
-      const wantsTomorrow = /tomorrow/i.test(normalized);
-      const timeText = trimmed.match(/\b(\d{1,2}(?::\d{2})?\s*(?:am|pm))\b/i)?.[1];
-      const time24 = timeText ? parseTimeTo24Hour(timeText) : null;
-      const baseDate = wantsTomorrow ? resolveTomorrowDate() : new Date();
-
-      if (time24) {
-        const [hours, minutes] = time24.split(':').map(Number);
-        baseDate.setHours(hours, minutes, 0, 0);
-      }
-
-      taskToUpdate.dueDate = baseDate.toISOString();
-      taskToUpdate.updatedAt = new Date();
-      await workspace.save();
-      return `I updated the task "${taskToUpdate.title}"${time24 ? ` to ${time24}` : ''}.`;
-    }
-  }
-
-  if (/^(hi|hello|hey|yo)\b/.test(normalized)) {
-    return `Hey ${firstNameOfCurrentUser()}, I'm here. What do you need help with in My-Notion today?`;
-  }
-
-  if (/where is sri lanka|location of sri lanka|sri lanka.*where/i.test(normalized)) {
-    return 'Sri Lanka is an island country in South Asia, in the Indian Ocean just off the southeastern coast of India.';
-  }
-
-  if (/near india|close to india/i.test(normalized) && /sri lanka/i.test(normalized)) {
-    return 'Yes, Sri Lanka is near India across the Palk Strait.';
-  }
-
-  if (/linear regression/i.test(normalized)) {
-    return 'Linear regression is a simple model that fits a straight line to data so you can predict one value from another.';
-  }
-
-  if (/president of sri lanka/i.test(normalized)) {
-    return 'I can help with My-Notion tasks, but I cannot reliably verify live world facts right now.';
-  }
-
-  if (/task|tasks|event|events|calendar|module|modules/i.test(normalized) && !/(delete|remove|clear|what|which|when|where|edit|update|change|move|tomorrow|next day|today|tonight)/i.test(normalized)) {
-    return `I can help with your current tasks, events, modules, and theme changes. ${contextLabel.includes('module') ? 'Try asking me to work on the module directly.' : 'Try asking me to create, update, delete, or list something in the app.'}`;
-  }
-
-  if (/sri lanka/.test(recentTranscript) && /india|near|close/i.test(normalized)) {
-    return 'Yes, Sri Lanka is near India across the Palk Strait.';
-  }
-
-  if (/theme/.test(recentTranscript) && /change|switch|different|another/i.test(normalized)) {
-    return `I switched the app theme to ${nextTheme}.`;
-  }
-
-  return `I can still help with My-Notion tasks, events, modules, and theme changes. ${contextLabel.includes('module') ? 'Try asking me to work on the module directly.' : 'Try asking me to create, update, delete, or summarize something in the app.'}`;
-}
-
-function buildGeminiContents(history: any[] = [], message: string, attachments: any[] = []) {
-  const contents = history.map((msg) => ({
-    role: msg.role === 'user' ? 'user' : 'model',
-    parts: msg.attachments?.length
-      ? [{ text: msg.text }, ...msg.attachments.filter((a: any) => a.type.startsWith('image/')).map((a: any) => ({
-          inlineData: { mimeType: a.type, data: a.data.split(',')[1] || a.data },
-        }))]
-      : [{ text: msg.text }],
-  }));
-
-  const userParts: any[] = [{ text: message }];
-  if (attachments && attachments.length > 0) {
-    for (const att of attachments) {
-      if (att.type.startsWith('image/')) {
-        userParts.push({
-          inlineData: {
-            mimeType: att.type,
-            data: att.data.split(',')[1] || att.data,
-          },
-        });
-      }
-    }
-  }
-
-  return [...contents, { role: 'user', parts: userParts }];
-}
-
-async function runGemini(
-  model: SupportedModel,
-  systemInstruction: string,
-  history: any[],
-  message: string,
-  attachments: any[] = [],
-  toolDeclarations: FunctionDeclaration[] = [],
-  runtimeContext: ChatRuntimeContext = {}
-): Promise<ChatReply | null> {
-  const client = getGeminiClient();
-  if (!client) return null;
-
-  let contents = buildGeminiContents(history, message, attachments);
-  let action: ChatAction | undefined;
-  const allowedFunctionNames = toolDeclarations.length > 0 ? inferAllowedFunctionNames(message) : undefined;
-
-  for (let attempt = 0; attempt < 4; attempt += 1) {
-    const config: any = { systemInstruction };
-    if (toolDeclarations.length > 0) {
-      config.tools = [{ functionDeclarations: toolDeclarations }];
-      config.toolConfig = {
-        functionCallingConfig: {
-          mode: FunctionCallingConfigMode.AUTO,
-          ...(allowedFunctionNames ? { allowedFunctionNames } : {}),
-        },
-      };
-    }
-
-    let response: any;
-    try {
-      response = await client.models.generateContent({
-        model,
-        contents,
-        config,
-      });
-    } catch (err: any) {
-      console.error('[Gemini] API call failed', err?.message ?? err);
-      const status = err?.status || err?.statusCode || err?.response?.status;
-      const headers = err?.headers || err?.response?.headers || {};
-      const retryAfterRaw = headers?.['retry-after'] || headers?.get?.('retry-after');
-      if ((status === 429 || /quota|rate limit/i.test(String(err?.message || ''))) && attempt < 3) {
-        let waitMs = 1000 * Math.pow(2, attempt);
-        if (retryAfterRaw) {
-          const parsed = Number(retryAfterRaw);
-          if (!Number.isNaN(parsed)) waitMs = parsed * 1000;
-        }
-        console.warn(`[Gemini] retrying after ${waitMs}ms (attempt ${attempt + 1})`);
-        await sleep(waitMs);
-        continue;
-      }
-      throw err;
-    }
-
-    const functionCalls = response.functionCalls ?? [];
-    if (functionCalls.length === 0) {
-      const text = response.text ?? '';
-      if (isGenericAiFailureText(text)) {
-        return {
-          text: await buildLocalFallbackText(message, 'global assistant', history),
-          action,
-        };
-      }
-      return {
-        text: response.text ?? '',
-        action,
-      };
-    }
-
-    const modelParts = functionCalls.map((call: any) => createPartFromFunctionCall(call.name ?? '', call.args ?? {}));
-    const functionResponseParts = [];
-
-    for (const call of functionCalls) {
-      let toolResult;
-      try {
-        console.log('[Gemini] executing tool', call.name, call.args);
-        toolResult = await executeChatTool(call.name ?? '', (call.args ?? {}) as Record<string, unknown>, runtimeContext);
-        console.log('[Gemini] tool result for', call.name, JSON.stringify(toolResult?.response ?? toolResult).slice(0, 400));
-      } catch (error: any) {
-        console.error('[Gemini] tool execution failed', error?.message ?? error);
-        toolResult = {
-          response: {
-            error: error instanceof Error ? error.message : 'Tool execution failed.',
-          },
-        };
-      }
-      if (!action && toolResult.action) {
-        action = toolResult.action as ChatAction;
-      }
-
-      functionResponseParts.push(
-        createPartFromFunctionResponse(call.id ?? call.name ?? `call-${attempt}-${functionResponseParts.length}`, call.name ?? '', toolResult.response)
-      );
-    }
-
-    contents = [
-      ...contents,
-      { role: 'model', parts: modelParts },
-      { role: 'user', parts: functionResponseParts },
-    ];
-  }
+/** Runs the model's tool calls for one chat turn and remembers what they did. */
+function createToolSession(runtimeContext: ChatRuntimeContext) {
+  const actions: ChatAction[] = [];
+  const summaries: string[] = [];
 
   return {
-    text: 'No response generated from AI.',
-    action,
+    async run(name: string, args: Record<string, unknown>) {
+      let result: any;
+      try {
+        result = await executeChatTool(name, args, runtimeContext);
+      } catch (error: any) {
+        console.error(`[AI] tool ${name} failed:`, error?.message ?? error);
+        result = { response: { error: error instanceof Error ? error.message : 'Tool execution failed.' } };
+      }
+      if (result.action) actions.push(result.action as ChatAction);
+      summaries.push(formatToolResponse(name, result.response));
+      return result.response;
+    },
+    get used() {
+      return summaries.length > 0;
+    },
+    reply(text: string): ChatReply {
+      return { text, actions };
+    },
+    /** Used when tools ran but the model never wrote a closing answer. */
+    summary(): ChatReply {
+      return {
+        text: `${summaries.join('\n')}\n\nI got cut off after that, so check that nothing is missing.`,
+        actions,
+      };
+    },
   };
 }
 
-function buildGroqMessages(history: any[] = [], message: string, attachments: any[] = []): any[] {
-  const messages = history.map((msg) => {
-    const contentParts: any[] = [{ type: 'text', text: String(msg.text) }];
-    if (msg.attachments) {
-      for (const att of msg.attachments) {
-        if (att.type.startsWith('image/')) {
-          contentParts.push({
-            type: 'image_url',
-            image_url: {
-              url: att.data,
-              detail: 'auto',
-            },
-          });
-        }
-      }
-    }
+function buildGeminiContents(history: any[], message: string, attachments: any[]): Content[] {
+  const toParts = (text: unknown, files: any[] = []): Part[] => {
+    const parts: Part[] = files.filter(isImage).map((file) => ({
+      inlineData: { mimeType: file.type, data: file.data.split(',')[1] || file.data },
+    }));
+    if (text) parts.unshift({ text: String(text) });
+    return parts;
+  };
 
-    return {
-      role: (msg.role === 'user' ? 'user' : 'assistant') as 'user' | 'assistant',
-      content: contentParts.length === 1 ? contentParts[0].text : contentParts,
-    };
-  });
-
-  const userParts: any[] = [{ type: 'text', text: message }];
-  if (attachments) {
-    for (const att of attachments) {
-      if (att.type.startsWith('image/')) {
-        userParts.push({
-          type: 'image_url',
-          image_url: {
-            url: att.data,
-            detail: 'auto',
-          },
-        });
-      }
-    }
-  }
-
-  messages.push({
-    role: 'user',
-    content: userParts.length === 1 ? userParts[0].text : userParts,
-  });
-
-  return messages;
+  return [
+    ...history.map((msg) => ({ role: msg.role === 'user' ? 'user' : 'model', parts: toParts(msg.text, msg.attachments ?? []) })),
+    { role: 'user', parts: toParts(message, attachments) },
+  ].filter((content) => content.parts.length > 0);
 }
 
-function formatGroqToolResponse(name: string, response: any) {
+async function runGemini(params: ModelRunParams): Promise<ChatReply> {
+  const client = getGeminiClient();
+  if (!client) throw new Error('GEMINI_API_KEY is not set.');
+
+  const contents = buildGeminiContents(params.history, params.message, params.attachments);
+  const tools = createToolSession(params.runtimeContext);
+
+  try {
+    for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
+      const response = await client.models.generateContent({
+        model: params.model,
+        contents,
+        config: {
+          systemInstruction: params.systemInstruction,
+          httpOptions: { timeout: 45_000 },
+          ...(params.toolDeclarations.length > 0 ? { tools: [{ functionDeclarations: params.toolDeclarations }] } : {}),
+        },
+      });
+
+      const functionCalls = response.functionCalls ?? [];
+      const modelContent = response.candidates?.[0]?.content;
+      if (functionCalls.length === 0 || !modelContent) {
+        const text = response.text?.trim();
+        if (text) return tools.reply(text);
+        break;
+      }
+
+      const responseParts: Part[] = [];
+      for (const call of functionCalls) {
+        const name = call.name ?? '';
+        responseParts.push({ functionResponse: { id: call.id, name, response: await tools.run(name, call.args ?? {}) } });
+      }
+
+      // Send the model's turn back untouched: Gemini 3+ rejects the request
+      // when the thoughtSignature on its function calls is missing.
+      contents.push(modelContent, { role: 'user', parts: responseParts });
+    }
+  } catch (error) {
+    // Once a tool has changed something, never let another model repeat it.
+    if (!tools.used) throw error;
+    console.error('[Gemini] failed after running tools:', error);
+  }
+
+  if (tools.used) return tools.summary();
+  throw new Error('Gemini returned an empty answer.');
+}
+
+async function runGroq(params: ModelRunParams): Promise<ChatReply> {
+  const client = getGroqClient();
+  if (!client) throw new Error('GROQ_API_KEY is not set.');
+
+  // The Groq model is text-only, so images are left out (see modelsToTry).
+  const messages: any[] = [
+    { role: 'system', content: params.systemInstruction },
+    ...params.history
+      .filter((msg) => msg.text)
+      .map((msg) => ({ role: msg.role === 'user' ? 'user' : 'assistant', content: String(msg.text) })),
+    { role: 'user', content: params.message },
+  ];
+  const toolOptions = params.toolDeclarations.length > 0
+    ? {
+        tools: params.toolDeclarations.map((declaration) => ({
+          type: 'function' as const,
+          function: {
+            name: declaration.name ?? '',
+            description: declaration.description,
+            parameters: declaration.parametersJsonSchema as any,
+          },
+        })),
+      }
+    : {};
+  const tools = createToolSession(params.runtimeContext);
+
+  try {
+    for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
+      const response = await client.chat.completions.create(
+        {
+          model: params.model,
+          messages,
+          ...toolOptions,
+          reasoning_effort: 'low',
+          max_completion_tokens: 2048,
+          temperature: 0.6,
+        },
+        // No SDK retries: switching to the next model is faster than waiting.
+        { timeout: 30_000, maxRetries: 0 }
+      );
+
+      const reply = response.choices[0]?.message;
+      const toolCalls = reply?.tool_calls ?? [];
+      if (toolCalls.length === 0) {
+        const text = reply?.content?.trim();
+        if (text) return tools.reply(text);
+        break;
+      }
+
+      messages.push({ role: 'assistant', content: reply.content ?? '', tool_calls: toolCalls });
+      for (const call of toolCalls) {
+        let args: Record<string, unknown> | null = null;
+        try {
+          args = JSON.parse(call.function.arguments || '{}') ?? {};
+        } catch {
+          // Reported to the model below so it can try again.
+        }
+        const result = args ? await tools.run(call.function.name, args) : { error: 'The arguments were not valid JSON.' };
+        messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(result) });
+      }
+    }
+  } catch (error) {
+    if (!tools.used) throw error;
+    console.error('[Groq] failed after running tools:', error);
+  }
+
+  if (tools.used) return tools.summary();
+  throw new Error('Groq returned an empty answer.');
+}
+
+function formatToolResponse(name: string, response: any) {
   const output = response?.output;
 
   if (response?.error) {
@@ -1525,596 +1281,6 @@ function formatGroqToolResponse(name: string, response: any) {
   }
 }
 
-function extractTaskArgsFromMessage(message: string) {
-  const trimmed = message.trim();
-  let title = trimmed;
-
-  const patterns = [
-    /^(?:add|create|new)\s+(?:a\s+)?task\s+(?:called|named)\s+(.+)$/i,
-    /^(?:add|create|new)\s+(?:a\s+)?task\s+(.+)$/i,
-    /^(?:task)\s+(?:called|named)\s+(.+)$/i,
-  ];
-
-  for (const pattern of patterns) {
-    const match = trimmed.match(pattern);
-    if (match?.[1]) {
-      title = match[1].trim();
-      break;
-    }
-  }
-
-  title = title.replace(/^called\s+/i, '').replace(/^named\s+/i, '').trim();
-
-  const dueMatch = title.match(/\bdue(?:\s+on)?\s+(.+)$/i);
-  const dueText = dueMatch?.[1]?.trim();
-  if (dueMatch?.index !== undefined) {
-    title = title.slice(0, dueMatch.index).trim().replace(/[,.:-]$/, '').trim();
-  }
-
-  const parsedDate = dueText ? new Date(dueText) : null;
-  const dueDate = parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate.toISOString().slice(0, 10) : undefined;
-
-  return {
-    title,
-    dueDate,
-  };
-}
-
-function extractThemeArgsFromMessage(message: string) {
-  const theme = resolveThemeId(message);
-  if (theme) return { theme };
-
-  const text = message.toLowerCase();
-  if (/(theme|color|palette|switch|change look|change theme)/i.test(text) || /\b(different|another)\s+one\b/i.test(text)) {
-    const fallbackTheme = AVAILABLE_THEME_IDS[Math.floor(Math.random() * AVAILABLE_THEME_IDS.length)];
-    return { theme: fallbackTheme };
-  }
-
-  return {};
-}
-
-function extractModuleArgsFromMessage(message: string) {
-  const trimmed = message.trim();
-  const match = trimmed.match(/^(?:add|create|new)\s+(?:a\s+)?module\s+(?:called|named)?\s+(.+)$/i);
-  const rest = match?.[1]?.trim() ?? trimmed;
-  const codeMatch = rest.match(/\b(?:code|id)\s+([A-Za-z0-9_-]+)\b/i);
-  const title = rest
-    .replace(/\b(?:code|id)\s+[A-Za-z0-9_-]+\b/i, '')
-    .replace(/\s+with\s+color\s+.+$/i, '')
-    .replace(/\s+with$/i, '')
-    .trim()
-    .replace(/[,.;:-]$/, '')
-    .trim();
-  return {
-    title,
-    code: codeMatch?.[1]?.trim() ?? '',
-    color: '',
-  };
-}
-
-function extractModuleIdentifierFromMessage(message: string) {
-  const trimmed = message.trim();
-  const forMatch = trimmed.match(/\bfor\s+(.+?)(?:\s+(?:on|at|from|in|during)\b|[,.!?]|$)/i);
-  if (forMatch?.[1]) {
-    return forMatch[1].trim().replace(/[,.:-]$/, '');
-  }
-
-  const moduleMatch = trimmed.match(/\bmodule\s+(?:called|named)?\s+(.+?)(?:\s+(?:on|at|from|in|during)\b|[,.!?]|$)/i);
-  if (moduleMatch?.[1]) {
-    return moduleMatch[1].trim().replace(/[,.:-]$/, '');
-  }
-
-  const codeMatch = trimmed.match(/\b(?:code|id)\s+([A-Za-z0-9_-]+)\b/i);
-  if (codeMatch?.[1]) {
-    return codeMatch[1].trim();
-  }
-
-  return extractModuleArgsFromMessage(message).title || extractModuleArgsFromMessage(message).code || '';
-}
-
-function normalizeTimeString(value: string) {
-  const trimmed = value.trim().toLowerCase();
-  if (trimmed === 'midnight') return '00:00';
-  if (trimmed === 'noon') return '12:00';
-
-  const ampm = trimmed.match(/^(\d{1,2})(?::?(\d{2}))?\s*(am|pm)$/i);
-  if (ampm) {
-    let hours = Number(ampm[1]);
-    const minutes = ampm[2] ?? '00';
-    const meridiem = ampm[3].toLowerCase();
-    if (meridiem === 'pm' && hours !== 12) hours += 12;
-    if (meridiem === 'am' && hours === 12) hours = 0;
-    return `${String(hours).padStart(2, '0')}:${minutes}`;
-  }
-
-  const twentyFour = trimmed.match(/^(\d{1,2}):(\d{2})$/);
-  if (twentyFour) {
-    return `${String(Number(twentyFour[1])).padStart(2, '0')}:${twentyFour[2]}`;
-  }
-
-  return '09:00';
-}
-
-function parseDateFromText(dateText: string) {
-  const trimmed = dateText.trim().toLowerCase();
-  if (!trimmed) return null;
-
-  const directDate = new Date(trimmed);
-  if (!Number.isNaN(directDate.getTime())) {
-    return directDate.toISOString().slice(0, 10);
-  }
-
-  const now = new Date();
-  const monthDayMatch = trimmed.match(/\b(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{1,2})(?:\s*(?:st|nd|rd|th))?\b/i);
-  if (monthDayMatch) {
-    const monthName = monthDayMatch[1].toLowerCase();
-    const day = Number(monthDayMatch[2]);
-    const monthIndex = MONTH_INDEX[monthName];
-    if (monthIndex !== undefined && day >= 1 && day <= 31) {
-      let year = now.getFullYear();
-      const candidate = new Date(year, monthIndex, day);
-      if (candidate.getTime() < now.getTime()) {
-        year += 1;
-      }
-      return new Date(year, monthIndex, day).toISOString().slice(0, 10);
-    }
-  }
-
-  const dayThisMonthMatch = trimmed.match(/\b(\d{1,2})(?:\s*(?:st|nd|rd|th))?\s*(?:of\s*)?(?:this\s*month)\b/i);
-  if (dayThisMonthMatch) {
-    const day = Number(dayThisMonthMatch[1]);
-    if (day >= 1 && day <= 31) {
-      const date = new Date(now.getFullYear(), now.getMonth(), day);
-      return date.toISOString().slice(0, 10);
-    }
-  }
-
-  const dayMonthMatch = trimmed.match(/\b(\d{1,2})(?:\s*(?:st|nd|rd|th))?\s*(?:of\s*)?(january|february|march|april|may|june|july|august|september|october|november|december)\b/i);
-  if (dayMonthMatch) {
-    const day = Number(dayMonthMatch[1]);
-    const monthName = dayMonthMatch[2].toLowerCase();
-    const monthIndex = MONTH_INDEX[monthName];
-    if (monthIndex !== undefined && day >= 1 && day <= 31) {
-      let year = now.getFullYear();
-      const candidate = new Date(year, monthIndex, day);
-      if (candidate.getTime() < now.getTime()) {
-        year += 1;
-      }
-      return new Date(year, monthIndex, day).toISOString().slice(0, 10);
-    }
-  }
-
-  return null;
-}
-
-function inferEventTitleFromMessage(message: string) {
-  const trimmed = message.trim();
-
-  const calledMatch = trimmed.match(/(?:event|birthday|borthday|meeting|appointment)\s+(?:called|named)\s+(.+?)(?:\s+on\s+|\s+from\s+|\s+to\s+|$)/i);
-  if (calledMatch?.[1]) return calledMatch[1].trim().replace(/[,.]$/, '');
-
-  const birthdayMatch = trimmed.match(/([A-Za-z][A-Za-z\s']{1,40})'?s\s+(?:birthday|borthday)/i);
-  if (birthdayMatch?.[1]) {
-    return `${birthdayMatch[1].trim()} birthday`;
-  }
-
-  const genericMatch = trimmed.match(/(?:add|create|new|schedule|plan)\s+(?:an?\s+)?(?:event|meeting|appointment)\s+(.+?)(?:\s+on\s+|\s+from\s+|\s+to\s+|$)/i);
-  if (genericMatch?.[1]) {
-    return genericMatch[1].trim().replace(/[,.]$/, '');
-  }
-
-  if (/\b(birthday|borthday)\b/i.test(trimmed)) return 'Birthday';
-  return 'New event';
-}
-
-function extractEventArgsFromMessage(message: string) {
-  const trimmed = message.trim();
-
-  const directMatch = trimmed.match(
-    /^(?:add|create|new)\s+(?:an?\s+)?event\s+(?:called|named)?\s*(.+?)\s+on\s+(.+?)\s+(?:at|from)\s+(.+?)\s+to\s+(.+)$/i
-  );
-
-  if (directMatch) {
-    const title = directMatch[1].trim().replace(/[,.;:-]$/, '');
-    const parsedDate = parseDateFromText(directMatch[2]);
-    return {
-      title,
-      date: parsedDate ?? directMatch[2].trim(),
-      startTime: normalizeTimeString(directMatch[3]),
-      endTime: normalizeTimeString(directMatch[4]),
-      color: 'blue',
-    };
-  }
-
-  const altMatch = trimmed.match(
-    /^(?:add|create|new)\s+(?:an?\s+)?event\s+(?:called|named)?\s*(.+?)\s+on\s+(.+)$/i
-  );
-
-  if (altMatch) {
-    const title = altMatch[1].trim().replace(/[,.;:-]$/, '');
-    const parsedDate = parseDateFromText(altMatch[2]);
-    return {
-      title,
-      date: parsedDate ?? altMatch[2].trim(),
-      startTime: '09:00',
-      endTime: '10:00',
-      color: 'blue',
-    };
-  }
-
-  const noTimeDateMatch = trimmed.match(/\bon\s+(.+?)(?:,|\.|$)/i);
-  const noTimeRequested = /\b(no\s*time|all\s*day|any\s*time|no\s+time\s+needed)\b/i.test(trimmed);
-  if (noTimeRequested && noTimeDateMatch?.[1]) {
-    const parsedDate = parseDateFromText(noTimeDateMatch[1]);
-    if (parsedDate) {
-      return {
-        title: inferEventTitleFromMessage(trimmed),
-        date: parsedDate,
-        startTime: '00:00',
-        endTime: '23:59',
-        color: 'blue',
-      };
-    }
-  }
-
-  const genericDateMatch = trimmed.match(/\b(?:on\s+)(\d{1,2}(?:\s*(?:st|nd|rd|th))?\s*(?:of\s*)?(?:this\s*month|january|february|march|april|may|june|july|august|september|october|november|december))/i);
-  if (genericDateMatch) {
-    const parsedDate = parseDateFromText(genericDateMatch[1]);
-    if (parsedDate) {
-      return {
-        title: inferEventTitleFromMessage(trimmed),
-        date: parsedDate,
-        startTime: '09:00',
-        endTime: '10:00',
-        color: 'blue',
-      };
-    }
-  }
-
-  const looseDateMatch = trimmed.match(/(\d{1,2}(?:\s*(?:st|nd|rd|th))?\s*(?:of\s*)?(?:this\s*month|january|february|march|april|may|june|july|august|september|october|november|december))/i);
-  if (looseDateMatch) {
-    const parsedDate = parseDateFromText(looseDateMatch[1]);
-    if (parsedDate) {
-      return {
-        title: inferEventTitleFromMessage(trimmed),
-        date: parsedDate,
-        startTime: noTimeRequested ? '00:00' : '09:00',
-        endTime: noTimeRequested ? '23:59' : '10:00',
-        color: 'blue',
-      };
-    }
-  }
-
-  return {};
-}
-
-async function tryGroqLocalFallback(message: string, toolDeclarations: FunctionDeclaration[] = [], runtimeContext: ChatRuntimeContext = {}): Promise<ChatReply | null> {
-  const allowedFunctionNames = inferAllowedFunctionNames(message);
-  if (!allowedFunctionNames || allowedFunctionNames.length === 0) return null;
-
-  const available = new Set(toolDeclarations.map((declaration) => declaration.name));
-  const candidatePriority: string[] = [
-    'create_timetable_entry',
-    'update_timetable_entry',
-    'delete_timetable_entry',
-    'create_event',
-    'delete_event',
-    'get_events',
-    'create_task',
-    'delete_task',
-    'toggle_task',
-    'get_tasks',
-    'get_timetable',
-    'create_module',
-    'update_module',
-    'delete_module',
-    'switch_theme',
-  ];
-  const candidateName = candidatePriority.find((name) => allowedFunctionNames.includes(name) && available.has(name));
-  if (!candidateName) return null;
-
-  let args: Record<string, unknown> = {};
-  if (candidateName === 'create_task') {
-    args = extractTaskArgsFromMessage(message);
-  } else if (candidateName === 'delete_task') {
-    if (/(delete|remove|clear).*(all|everything).*(task|tasks)|clear my tasks|delete all my tasks|remove all my tasks/i.test(message)) {
-      args = { title: '__ALL__', deleteAll: true };
-    } else {
-      const title = extractTaskTitleHint(message);
-      if (title) {
-        args = { title };
-      }
-    }
-  } else if (candidateName === 'switch_theme') {
-    args = extractThemeArgsFromMessage(message);
-  } else if (candidateName === 'create_event') {
-    args = extractEventArgsFromMessage(message);
-  } else if (candidateName === 'create_module') {
-    args = extractModuleArgsFromMessage(message);
-  } else if (candidateName === 'delete_module') {
-    const title = extractModuleArgsFromMessage(message);
-    args = { identifier: title.title || title.code || '__ALL__', deleteAll: /all/i.test(message) };
-  } else if (candidateName === 'update_module') {
-    const parsed = extractModuleArgsFromMessage(message);
-    args = { identifier: parsed.title || parsed.code || message, title: parsed.title || undefined, code: parsed.code || undefined, color: parsed.color || undefined };
-  } else if (candidateName === 'create_timetable_entry') {
-    const moduleIdentifier = extractModuleIdentifierFromMessage(message);
-    const dayMatch = message.match(/\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/i);
-    const kindMatch = message.match(/\b(lecture|lab|tutorial)\b/i);
-    const timeMatch = message.match(/(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)\s*(?:to|-|until)\s*(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)/i);
-    args = {
-      moduleIdentifier,
-      kind: kindMatch?.[1]?.toLowerCase() || 'lecture',
-      dayOfWeek: dayMatch ? ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'].indexOf(dayMatch[1].toLowerCase()) : 1,
-      startTime: timeMatch ? normalizeTimeString(timeMatch[1]) : '09:00',
-      endTime: timeMatch ? normalizeTimeString(timeMatch[2]) : '10:00',
-    };
-  } else if (candidateName === 'update_timetable_entry' || candidateName === 'delete_timetable_entry') {
-    const title = extractModuleArgsFromMessage(message).title || message;
-    args = { identifier: title };
-  } else if (candidateName === 'get_timetable') {
-    const dayMatch = message.match(/\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/i);
-    const kindMatch = message.match(/\b(lecture|lab|tutorial)\b/i);
-    const hasExplicitModuleTarget = /\bfor\b|\bmodule\b\s+(?:called|named)|\bcode\b|\bid\b/i.test(message);
-    args = {
-      dayOfWeek: dayMatch ? ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'].indexOf(dayMatch[1].toLowerCase()) : undefined,
-      kind: kindMatch?.[1]?.toLowerCase(),
-      moduleQuery: hasExplicitModuleTarget ? extractModuleIdentifierFromMessage(message) || extractModuleArgsFromMessage(message).title || extractModuleArgsFromMessage(message).code || undefined : undefined,
-    };
-  } else if (candidateName === 'get_events') {
-    const monthMatch = message.match(/\b(january|february|march|april|may|june|july|august|september|october|november|december)\b/i);
-    const parsedDate = parseDateFromText(message);
-    args = {
-      month: monthMatch ? MONTH_INDEX[monthMatch[1].toLowerCase()] + 1 : undefined,
-      date: parsedDate ?? undefined,
-      upcoming: /\bupcoming\b/i.test(message),
-    };
-  }
-
-  const toolResult = await executeChatTool(candidateName, args, runtimeContext);
-  console.log('[AI] local fallback tool result for', candidateName, JSON.stringify(toolResult?.response ?? toolResult).slice(0, 400));
-  const text = formatGroqToolResponse(candidateName, toolResult.response);
-  return {
-    text,
-    action: toolResult.action as ChatAction | undefined,
-  };
-}
-
-function buildGeminiFallbackContext(message: string, contextLabel: string, toolDeclarations: FunctionDeclaration[] = []) {
-  const fallbackInstruction = `${contextLabel}\n\nIf the user asks for a concrete app action, use the provided tools. If it is a normal chat message, answer naturally and briefly.`;
-  return {
-    systemInstruction: fallbackInstruction,
-    message,
-    toolDeclarations,
-  };
-}
-
-function isGenericAiFailureText(text: string): boolean {
-  const normalized = text.trim().toLowerCase();
-  if (!normalized) return true;
-
-  return (
-    normalized === 'no response generated from ai.' ||
-    normalized === 'sorry, i encountered an error.' ||
-    normalized.startsWith('ai error:') ||
-    normalized.startsWith('request failed (http 500)') ||
-    normalized.startsWith('ai provider unavailable')
-  );
-}
-
-async function runGroq(
-  model: SupportedModel,
-  systemInstruction: string,
-  history: any[],
-  message: string,
-  attachments: any[] = [],
-  toolDeclarations: FunctionDeclaration[] = [],
-  runtimeContext: ChatRuntimeContext = {}
-): Promise<ChatReply | null> {
-  const client = getGroqClient();
-  if (!client) return null;
-  let messages: any[] = [
-    { role: 'system', content: systemInstruction },
-    ...buildGroqMessages(history, message, attachments),
-  ];
-  let action: ChatAction | undefined;
-  let groqFinalText: string | null = null;
-  const allowedFunctionNames = toolDeclarations.length > 0 ? inferAllowedFunctionNames(message) : undefined;
-  const groqTools = allowedFunctionNames && allowedFunctionNames.length > 0
-    ? toolDeclarations.filter((declaration) => allowedFunctionNames.includes(declaration.name ?? ''))
-    : [];
-
-  console.log('[Groq] runGroq start', { model, allowedFunctionNames, message: message.slice(0, 200) });
-
-  for (let attempt = 0; attempt < 4; attempt += 1) {
-    const tools = groqTools.length > 0
-      ? groqTools.map((declaration) => ({
-          type: 'function',
-          function: {
-            name: declaration.name ?? '',
-            description: declaration.description,
-            parameters: declaration.parametersJsonSchema as any,
-          },
-        }))
-      : undefined;
-
-    let response: any;
-    try {
-      response = await client.chat.completions.create({
-        model,
-        messages,
-        tools,
-        tool_choice: tools
-          ? allowedFunctionNames?.length === 1
-            ? { type: 'function', function: { name: allowedFunctionNames[0] } }
-            : 'auto'
-          : 'none',
-        max_tokens: 1024,
-        temperature: 0.7,
-      });
-    } catch (err: any) {
-      console.error('[Groq] API call failed', err?.message ?? err);
-      // Detect rate limit and retry with backoff if possible
-      const status = err?.status || err?.statusCode || err?.response?.status;
-      const headers = err?.headers || err?.response?.headers || {};
-      const retryAfterRaw = headers?.['retry-after'] || headers?.get?.('retry-after');
-      if ((status === 429 || /rate limit|quota/i.test(String(err?.message || ''))) && attempt < 3) {
-        let waitMs = 1000 * Math.pow(2, attempt); // exponential backoff
-        if (retryAfterRaw) {
-          const parsed = Number(retryAfterRaw);
-          if (!Number.isNaN(parsed)) waitMs = parsed * 1000;
-        }
-        console.warn(`[Groq] retrying after ${waitMs}ms (attempt ${attempt + 1})`);
-        await sleep(waitMs);
-        continue;
-      }
-      throw err;
-    }
-
-    try {
-      console.log('[Groq] raw response choices length:', Array.isArray(response?.choices) ? response.choices.length : 0);
-    } catch (e) {
-      console.error('[Groq] failed to inspect response choices', e);
-    }
-
-    const choice = response.choices?.[0];
-    const assistantMessage = choice?.message;
-    const toolCalls = assistantMessage?.tool_calls ?? [];
-
-    // Normalize assistant message content to string
-    let text = '';
-    try {
-      if (typeof assistantMessage?.content === 'string') {
-        text = assistantMessage.content;
-      } else if (Array.isArray(assistantMessage?.content)) {
-        text = assistantMessage.content.map((part: any) => (part?.type === 'text' ? String(part.text) : '')).join(' ').trim();
-      } else if (assistantMessage?.content && typeof assistantMessage.content === 'object') {
-        text = String(assistantMessage.content.text ?? assistantMessage.content);
-      }
-    } catch (e) {
-      console.error('[Groq] error extracting assistant text', e);
-      text = '';
-    }
-
-    if (!toolCalls || toolCalls.length === 0) {
-      console.log('[Groq] no tool calls, returning assistant text:', text?.slice(0,200));
-      if (isGenericAiFailureText(text)) {
-        return {
-          text: await buildLocalFallbackText(message, 'global assistant', history),
-          action,
-        };
-      }
-      return {
-        text,
-        action,
-      };
-    }
-
-    messages = [
-      ...messages,
-      {
-        role: 'assistant',
-        content: assistantMessage?.content ?? null,
-        tool_calls: toolCalls,
-      },
-    ];
-
-    for (const call of toolCalls) {
-      let toolResult: any;
-      try {
-        // parse arguments safely whether string or object
-        let parsedArguments: Record<string, unknown> = {};
-        try {
-          const rawArguments = call.function?.arguments;
-          if (!rawArguments) parsedArguments = {};
-          else if (typeof rawArguments === 'string') parsedArguments = rawArguments ? JSON.parse(rawArguments) : {};
-          else if (typeof rawArguments === 'object') parsedArguments = rawArguments as Record<string, unknown>;
-        } catch (argParseErr) {
-          console.error('[Groq] failed to parse function arguments', argParseErr);
-          parsedArguments = {};
-        }
-
-        console.log('[Groq] executing tool', call.function?.name, parsedArguments);
-        toolResult = await executeChatTool(call.function?.name ?? '', parsedArguments as Record<string, unknown>, runtimeContext);
-        console.log('[Groq] tool result for', call.function?.name, JSON.stringify(toolResult?.response ?? toolResult).slice(0,400));
-      } catch (error: any) {
-        console.error('[Groq] tool execution failed', error?.message ?? error);
-        toolResult = {
-          response: {
-            error: error instanceof Error ? error.message : 'Tool execution failed.',
-          },
-        };
-      }
-
-      if (!action && toolResult.action) {
-        action = toolResult.action as ChatAction;
-      }
-
-      if (groqFinalText === null) {
-        try {
-          groqFinalText = formatGroqToolResponse(call.function?.name ?? '', toolResult.response);
-        } catch (e) {
-          console.error('[Groq] failed to format tool response', e);
-          groqFinalText = 'Done.';
-        }
-      }
-
-      messages.push({
-        role: 'tool',
-        tool_call_id: call.id ?? `call-${attempt}`,
-        content: JSON.stringify(toolResult.response),
-      });
-    }
-
-    // After executing tools and appending tool outputs, ask the model for a
-    // short follow-up assistant response (no tools) so it can summarize or
-    // explain what it did instead of only returning the raw tool output.
-    try {
-      const followUp = await client.chat.completions.create({
-        model,
-        messages,
-        max_tokens: 512,
-        temperature: 0.2,
-        tools: undefined,
-        tool_choice: 'none',
-      });
-
-      const followChoice = followUp.choices?.[0];
-      const followAssistant = followChoice?.message;
-      let followText = '';
-      const followContent: any = (followAssistant as any)?.content;
-      if (typeof followContent === 'string') {
-        followText = followContent;
-      } else if (Array.isArray(followContent)) {
-        followText = followContent.map((part: any) => (part?.type === 'text' ? String(part.text) : '')).join(' ').trim();
-      } else if (followContent && typeof followContent === 'object') {
-        followText = String(followContent.text ?? followContent);
-      }
-
-      if (followText && !isGenericAiFailureText(followText)) {
-        return {
-          text: followText,
-          action,
-        };
-      }
-    } catch (followErr) {
-      console.error('[Groq] follow-up assistant call failed', followErr);
-    }
-
-    if (groqFinalText !== null) {
-      return {
-        text: groqFinalText,
-        action,
-      };
-    }
-  }
-
-  return {
-    text: 'No response generated from AI.',
-    action,
-  };
-}
-
 function aggregateExtractedText(files: any[], limit: number = 8000): string {
   let combined = '';
   for (const file of files) {
@@ -2125,136 +1291,60 @@ function aggregateExtractedText(files: any[], limit: number = 8000): string {
   return combined.length > limit ? combined.substring(0, limit) + '...' : combined;
 }
 
+/** The chosen model first, then the others as backups. */
+function modelsToTry(selected: SupportedModel, hasImages: boolean): SupportedModel[] {
+  const all = Object.keys(MODEL_PROVIDERS) as SupportedModel[];
+  return [selected, ...all.filter((model) => model !== selected)]
+    // Groq's model cannot read images.
+    .filter((model) => !hasImages || MODEL_PROVIDERS[model] === 'gemini')
+    .filter((model) => process.env[MODEL_PROVIDERS[model] === 'gemini' ? 'GEMINI_API_KEY' : 'GROQ_API_KEY']);
+}
+
+class AIUnavailableError extends Error {}
+
 async function generateChatReply(params: {
   model: SupportedModel;
   systemInstruction: string;
   history: any[];
   message: string;
-  contextLabel: string;
-  attachments?: any[];
-}) {
-  const reply = await generateActionAwareChatReply({
-    model: params.model,
-    systemInstruction: params.systemInstruction,
-    history: params.history,
-    message: params.message,
-    contextLabel: params.contextLabel,
-    attachments: params.attachments,
-  });
-  return reply.text;
-}
-
-async function generateActionAwareChatReply(params: {
-  model: SupportedModel;
-  systemInstruction: string;
-  history: any[];
-  message: string;
-  contextLabel: string;
   attachments?: any[];
   toolDeclarations?: FunctionDeclaration[];
   runtimeContext?: ChatRuntimeContext;
 }): Promise<ChatReply> {
-  if ((params.toolDeclarations?.length ?? 0) > 0) {
-    const directToolReply = await tryGroqLocalFallback(params.message, params.toolDeclarations ?? [], params.runtimeContext ?? {});
-    if (directToolReply) return directToolReply;
+  const attachments = params.attachments ?? [];
+  const candidates = modelsToTry(params.model, attachments.some(isImage));
+  if (candidates.length === 0) {
+    throw new AIUnavailableError('No AI model is set up for this request. Check GROQ_API_KEY and GEMINI_API_KEY on the server.');
   }
 
-  const provider = MODEL_PROVIDERS[params.model];
-  const geminiKeyMissing = !process.env.GEMINI_API_KEY;
-  const groqKeyMissing = !process.env.GROQ_API_KEY;
-
-  if (provider === 'gemini' && geminiKeyMissing) {
-    console.warn('GEMINI_API_KEY missing — Gemini responses will be unavailable.');
+  for (const model of candidates) {
+    try {
+      const run = MODEL_PROVIDERS[model] === 'gemini' ? runGemini : runGroq;
+      return await run({
+        model,
+        systemInstruction: params.systemInstruction,
+        history: Array.isArray(params.history) ? params.history : [],
+        message: params.message,
+        attachments,
+        toolDeclarations: params.toolDeclarations ?? [],
+        runtimeContext: params.runtimeContext ?? {},
+      });
+    } catch (error: any) {
+      if (error instanceof DatabaseUnavailableError) throw error;
+      console.error(`[AI] ${model} failed (${error?.status ?? 'no status'}):`, error?.message ?? error);
+    }
   }
 
-  if (provider === 'groq' && groqKeyMissing) {
-    console.warn('GROQ_API_KEY missing — attempting local fallback or Gemini when available.');
-  }
+  throw new AIUnavailableError('All AI models are busy or out of quota right now. Try again in a minute.');
+}
 
-  try {
-    if (provider === 'gemini') {
-      const reply = await runGemini(params.model, params.systemInstruction, params.history, params.message, params.attachments, params.toolDeclarations ?? [], params.runtimeContext ?? {});
-      if (reply !== null) return reply;
-    }
-
-    if (provider === 'groq') {
-      if (groqKeyMissing) {
-        // Try local fallback first (deterministic tool execution)
-        const localFallback = await tryGroqLocalFallback(params.message, params.toolDeclarations ?? [], params.runtimeContext ?? {});
-        if (localFallback) return localFallback;
-
-        // If Gemini is available, attempt it as a remote fallback
-        if (!geminiKeyMissing) {
-          const geminiFallbackContext = buildGeminiFallbackContext(params.message, params.systemInstruction, params.toolDeclarations ?? []);
-          const geminiFallback = await runGemini(
-            'gemini-2.5-flash',
-            geminiFallbackContext.systemInstruction,
-            params.history,
-            geminiFallbackContext.message,
-            params.attachments,
-            params.toolDeclarations ?? [],
-            params.runtimeContext ?? {}
-          );
-          if (geminiFallback) return geminiFallback;
-        }
-
-        return { text: await buildLocalFallbackText(params.message, params.contextLabel, params.history) };
-      }
-
-      const reply = await runGroq(params.model, params.systemInstruction, params.history, params.message, params.attachments, params.toolDeclarations ?? [], params.runtimeContext ?? {});
-      if (reply !== null) return reply;
-    }
-  } catch (error: any) {
-    console.error(`${provider} chat error:`, error);
-
-    if (provider === 'groq') {
-      const localFallback = await tryGroqLocalFallback(params.message, params.toolDeclarations ?? [], params.runtimeContext ?? {});
-      if (localFallback) {
-        return localFallback;
-      }
-    }
-
-    // Specific handling for HTTP 429 quota errors (Gemini and Groq)
-    const statusCode = error?.status || error?.statusCode || error?.error?.code || error?.response?.status;
-    const errorText = String(error?.message ?? error?.error ?? error);
-    if (statusCode === 429 || /quota/i.test(errorText)) {
-      if (provider === 'groq' && groqKeyMissing) {
-        // Groq not configured and Gemini likely throttled — inform user clearly
-        return { text: 'AI provider unavailable: Groq is not configured and Gemini quota is exhausted. Please set GROQ_API_KEY or try again later.' };
-      }
-      if (provider === 'gemini') {
-        return { text: 'Gemini API quota exceeded. Please wait or configure an alternate provider.' };
-      }
-    }
-    if (provider === 'groq' && (statusCode === 429 || statusCode === 400)) {
-      const geminiFallbackContext = buildGeminiFallbackContext(params.message, params.systemInstruction, params.toolDeclarations ?? []);
-      try {
-        const geminiFallback = await runGemini(
-          'gemini-2.5-flash',
-          geminiFallbackContext.systemInstruction,
-          params.history,
-          geminiFallbackContext.message,
-          params.attachments,
-          params.toolDeclarations ?? [],
-          params.runtimeContext ?? {}
-        );
-
-        if (geminiFallback) return geminiFallback;
-      } catch (geminiFallbackError: any) {
-        console.error('Gemini fallback failed after Groq rate limit:', geminiFallbackError);
-      }
-
-      return { text: await buildLocalFallbackText(params.message, params.contextLabel, params.history) };
-    }
-
-    if (statusCode === 429) {
-      return { text: await buildLocalFallbackText(params.message, params.contextLabel, params.history) };
-    }
-
-    throw error;
-  }
-
-  return { text: 'No response generated from AI.' };
+/** `action` is the first one, for older frontends; `actions` has them all. */
+function actionFields(reply: ChatReply) {
+  // Refreshes go first so new modules exist before timetable slots use them.
+  const isRefresh = (action: ChatAction) => action.action === 'refresh_workspace';
+  const refresh = reply.actions.find(isRefresh);
+  const actions = [...(refresh ? [refresh] : []), ...reply.actions.filter((action) => !isRefresh(action))];
+  return actions.length > 0 ? { ...actions[0], actions } : {};
 }
 
 async function extractTextFromBuffer(buffer: Buffer, originalName: string): Promise<string> {
@@ -2293,7 +1383,7 @@ async function extractTextFromBase64(dataBase64: unknown, originalName: unknown)
 
 app.post('/api/chat/global', requireAuth, async (req, res) => {
   try {
-    const { message = '', history = [], context, model = 'gemini-2.5-flash' } = req.body;
+    const { message = '', history = [], context, model = DEFAULT_MODEL } = req.body;
     const attachments: any[] = Array.isArray(req.body?.attachments) ? req.body.attachments : [];
     const selectedModel = safeModel(model);
     const provider = MODEL_PROVIDERS[selectedModel];
@@ -2328,15 +1418,14 @@ app.post('/api/chat/global', requireAuth, async (req, res) => {
     console.log(`[RAG-Global] Injected context length: ${allExtractedText.length}, Attachment context: ${attachmentContext.length}`);
 
     const now = new Date();
-    const systemInstruction = personalizePrompt(GLOBAL_CHAT_SYSTEM_PROMPT) + `\n\nCurrent date/time (server): ${now.toISOString()}\n\nApp context:\n${JSON.stringify(context, null, 2)}\n\nExtracted text from student materials:\n${allExtractedText}\n\nConversation transcript:\n${transcript(history)}`;
+    const systemInstruction = personalizePrompt(GLOBAL_CHAT_SYSTEM_PROMPT) + `\n\nCurrent date/time (server): ${now.toUTCString()}\nThe user's own local time is localTime in the app context: use it for "today" and "tomorrow".\nOnly say you created, changed or deleted something after the matching tool call succeeded. If it returned an error, tell the user.\n\nApp context:\n${JSON.stringify(context, null, 2)}\n\nExtracted text from student materials:\n${allExtractedText}`;
 
-    const reply = await generateActionAwareChatReply({
+    const reply = await generateChatReply({
       model: selectedModel,
       systemInstruction,
       history,
       message: attachmentContext ? `${message}\n\n[Attached Files Content]\n${attachmentContext}` : message,
       attachments,
-      contextLabel: `global assistant (${provider})`,
       toolDeclarations: CHAT_TOOL_DECLARATIONS,
       runtimeContext,
     });
@@ -2344,10 +1433,12 @@ app.post('/api/chat/global', requireAuth, async (req, res) => {
     res.json({
       role: 'model',
       text: reply.text,
-      ...(reply.action ?? {}),
+      ...actionFields(reply),
     });
   } catch (error: any) {
-    if (error instanceof DatabaseUnavailableError) return res.status(503).json({ error: error.message });
+    if (error instanceof DatabaseUnavailableError || error instanceof AIUnavailableError) {
+      return res.status(503).json({ error: error.message });
+    }
     console.error('Global Chat Error:', error);
     res.status(500).json({ error: 'The assistant hit an error. Try again.' });
   }
@@ -2356,12 +1447,11 @@ app.post('/api/chat/global', requireAuth, async (req, res) => {
 async function generateTitleFromMessage(message: string, model: SupportedModel): Promise<string> {
   const systemInstruction = "Generate a very short, 2-5 word title for a chat session based on the user's first message. Return ONLY the title text, no quotes or punctuation.";
   try {
-    const title = await generateChatReply({
+    const { text: title } = await generateChatReply({
       model,
       systemInstruction,
       history: [],
       message,
-      contextLabel: 'title generator',
     });
     return title.replace(/["'""'“”]/g, '').trim();
   } catch (error) {
@@ -2371,7 +1461,7 @@ async function generateTitleFromMessage(message: string, model: SupportedModel):
 
 app.post('/api/chat/module', requireAuth, async (req, res) => {
   try {
-    const { message = '', moduleId, moduleName = 'this module', files, history = [], model = 'gemini-2.5-flash', generateTitle = false } = req.body;
+    const { message = '', moduleId, moduleName = 'this module', files, history = [], model = DEFAULT_MODEL, generateTitle = false } = req.body;
     const attachments: any[] = Array.isArray(req.body?.attachments) ? req.body.attachments : [];
     const selectedModel = safeModel(model);
     const provider = MODEL_PROVIDERS[selectedModel];
@@ -2432,18 +1522,16 @@ app.post('/api/chat/module', requireAuth, async (req, res) => {
       console.log(`[RAG-Chat] Saved ${newFilesSaved} new attachments to module files.`);
     }
 
-    const transcriptText = transcript(history);
-    const systemInstruction = personalizePrompt(MODULE_CHAT_SYSTEM_PROMPT).replace('%%MODULE_NAME%%', String(moduleName)) + `\n\nThe following text is from the student's uploaded lecture materials:\n${extractedText}\n\nConversation transcript:\n${transcriptText}`;
+    const systemInstruction = personalizePrompt(MODULE_CHAT_SYSTEM_PROMPT).replace('%%MODULE_NAME%%', String(moduleName)) + `\n\nThe following text is from the student's uploaded lecture materials:\n${extractedText}`;
 
     console.log(`[RAG-Chat] System prompt built. First 200 chars: ${systemInstruction.substring(0, 200).replace(/\n/g, ' ')}...`);
 
-    const replyPromise = generateActionAwareChatReply({
+    const replyPromise = generateChatReply({
       model: selectedModel,
       systemInstruction,
       history,
       message: attachmentContext ? `${message}\n\n[Attached Files Content]\n${attachmentContext}` : message,
       attachments,
-      contextLabel: `module assistant for ${moduleName} (${provider})`,
       toolDeclarations: [],
       runtimeContext: {},
     });
@@ -2453,16 +1541,15 @@ app.post('/api/chat/module', requireAuth, async (req, res) => {
 
     const [reply, title] = await Promise.all([replyPromise, titlePromise]);
 
-    const response: any = { role: 'model', text: reply.text };
-    if (reply.action) {
-      Object.assign(response, reply.action);
-    }
+    const response: any = { role: 'model', text: reply.text, ...actionFields(reply) };
     if (title) response.title = title;
     if (newFilesSaved > 0) response.files = dbModule?.files;
 
     res.json(response);
   } catch (error: any) {
-    if (error instanceof DatabaseUnavailableError) return res.status(503).json({ error: error.message });
+    if (error instanceof DatabaseUnavailableError || error instanceof AIUnavailableError) {
+      return res.status(503).json({ error: error.message });
+    }
     console.error('Module Chat Error:', error);
     res.status(500).json({ error: 'The study assistant hit an error. Try again.' });
   }
@@ -2530,9 +1617,9 @@ app.listen(PORT, () => {
   console.log(`\nBackend server running on http://localhost:${PORT}`);
   console.log('Make sure frontend is running on http://localhost:5173');
   if (!process.env.GEMINI_API_KEY) {
-    console.log('GEMINI_API_KEY not set - Gemini requests will use mock responses');
+    console.log('GEMINI_API_KEY not set - Gemini models and image questions are unavailable');
   }
   if (!process.env.GROQ_API_KEY) {
-    console.log('GROQ_API_KEY not set - Groq requests will use mock responses');
+    console.log('GROQ_API_KEY not set - the Groq model is unavailable');
   }
 });

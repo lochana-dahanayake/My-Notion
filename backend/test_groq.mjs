@@ -10,11 +10,11 @@ async function main(){
   const client = new Groq({ apiKey: key });
   try{
     const response = await client.chat.completions.create({
-      model: 'llama-3.3-70b-versatile',
+      model: 'openai/gpt-oss-120b',
       messages: [
         { role: 'user', content: 'hello, can you hear me?' }
       ],
-      max_tokens: 64,
+      max_completion_tokens: 512,
       temperature: 0.2,
     });
     console.log('Groq test response:', JSON.stringify(response?.choices?.[0] ?? response, null, 2));

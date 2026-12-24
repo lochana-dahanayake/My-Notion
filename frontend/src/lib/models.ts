@@ -1,6 +1,6 @@
 export type AIProvider = 'gemini' | 'groq';
 
-export type AIModelId = 'llama-3.3-70b-versatile' | 'gemini-2.5-flash' | 'gemini-3.1-pro';
+export type AIModelId = 'openai/gpt-oss-120b' | 'gemini-3.5-flash-lite' | 'gemini-4-helium';
 
 export interface AIModelOption {
   id: AIModelId;
@@ -9,13 +9,14 @@ export interface AIModelOption {
   badge: string;
 }
 
+// Keep in sync with MODEL_PROVIDERS in backend/server.ts.
 export const AI_MODELS: AIModelOption[] = [
-  { id: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B', provider: 'groq', badge: 'Groq Fast' },
-  { id: 'gemini-2.5-flash', label: 'Gemini Flash', provider: 'gemini', badge: 'Fast · Free' },
-  { id: 'gemini-3.1-pro', label: 'Gemini 3.1 Pro', provider: 'gemini', badge: 'Deep' },
+  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', provider: 'gemini', badge: 'Fast · Free' },
+  { id: 'openai/gpt-oss-120b', label: 'GPT-OSS 120B', provider: 'groq', badge: 'Groq Fast' },
+  { id: 'gemini-4-helium', label: 'Gemini 4 Helium', provider: 'gemini', badge: 'Deep' },
 ];
 
-export const DEFAULT_AI_MODEL: AIModelId = 'llama-3.3-70b-versatile';
+export const DEFAULT_AI_MODEL: AIModelId = 'gemini-3.5-flash-lite';
 
 export function isAIModelId(value: unknown): value is AIModelId {
   return typeof value === 'string' && AI_MODELS.some((model) => model.id === value);

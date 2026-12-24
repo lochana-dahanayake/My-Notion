@@ -366,6 +366,7 @@ export function GlobalChat({ onClose, state, saveGlobalChatMessage, refreshWorks
           model,
           attachments: currentAttachments,
           context: {
+            localTime: new Date().toString(),
             tasks: state.tasks,
             events: state.events,
             modules: state.modules.map((module) => ({
@@ -389,14 +390,16 @@ export function GlobalChat({ onClose, state, saveGlobalChatMessage, refreshWorks
         throw new Error(typeof data?.error === 'string' ? data.error : 'The assistant could not answer. Try again.');
       }
 
-      if (data.action === 'switch_theme' && typeof data.theme === 'string' && isThemeId(data.theme)) {
-        setTheme(data.theme);
-      }
-
-      if (data.action && onAction) {
-        await onAction(data);
-      } else if (data.action) {
-        await refreshWorkspace();
+      // One message can trigger several actions; older servers send only one.
+      const actions = Array.isArray(data.actions) ? data.actions : data.action ? [data] : [];
+      for (const action of actions) {
+        if (action.action === 'switch_theme') {
+          if (typeof action.theme === 'string' && isThemeId(action.theme)) setTheme(action.theme);
+        } else if (onAction) {
+          await onAction(action);
+        } else {
+          await refreshWorkspace();
+        }
       }
 
       const modelMessage: ChatMessage = {
